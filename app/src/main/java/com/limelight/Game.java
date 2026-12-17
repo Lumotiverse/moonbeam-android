@@ -12,6 +12,7 @@ import com.limelight.binding.input.touch.RelativeTouchContext;
 import com.limelight.binding.input.driver.UsbDriverService;
 import com.limelight.binding.input.evdev.EvdevListener;
 import com.limelight.binding.input.touch.TouchContext;
+import com.limelight.binding.input.touch.TrackpadContext;
 import com.limelight.binding.input.virtual_controller.VirtualController;
 import com.limelight.binding.video.CrashListener;
 import com.limelight.binding.video.MediaCodecDecoderRenderer;
@@ -61,6 +62,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.util.Rational;
 import android.view.Display;
 import android.view.InputDevice;
@@ -75,6 +77,7 @@ import android.view.View.OnSystemUiVisibilityChangeListener;
 import android.view.View.OnTouchListener;
 import android.view.Window;
 import android.view.WindowManager;
+import android.window.OnBackInvokedDispatcher;
 import android.widget.FrameLayout;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.TextView;
@@ -97,7 +100,28 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     // Only 2 touches are supported
     private final TouchContext[] touchContextMap = new TouchContext[2];
-    private long threeFingerDownTime = 0;
+
+    // Moonbeam: floating buttons, menu and keyboard live in MoonbeamUi
+    private MoonbeamUi moonbeam;
+    private boolean moonbeamNavShown = false;
+    private boolean quitOnStop = false;
+    private ComputerDetails.AddressTuple quitAddress;
+    private int quitHttpsPort;
+    private String quitUniqueId;
+    private X509Certificate quitServerCert;
+    private boolean multiTouchUnsupported = false;
+
+    // Moonbeam: three-, four- and five-finger gestures
+    private boolean gestureActive = false;
+    private boolean gestureResolved = false;
+    private int gestureFingers = 0;
+    private long gestureStartTime = 0;
+    private float gestureStartX, gestureStartY;
+
+    // Moonbeam: two-finger tap right-click in absolute touch
+    private boolean twoFingerTapCandidate = false;
+    private long twoFingerDownTime = 0;
+    private float twoFingerStartX0, twoFingerStartY0, twoFingerStartX1, twoFingerStartY1;
 
     private static final int REFERENCE_HORIZ_RES = 1280;
     private static final int REFERENCE_VERT_RES = 720;
@@ -108,7 +132,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private static final int STYLUS_UP_DEAD_ZONE_DELAY = 150;
     private static final int STYLUS_UP_DEAD_ZONE_RADIUS = 50;
 
-    private static final int THREE_FINGER_TAP_THRESHOLD = 300;
+    private static final int MULTI_FINGER_TAP_THRESHOLD = 300;
+    private static final int TWO_FINGER_TAP_THRESHOLD = 250;
+    private static final int TWO_FINGER_TAP_DISTANCE_DP = 20;
+    private static final int FOUR_FINGER_SWIPE_DISTANCE_DP = 60;
+    private static final long KEY_UP_DELAY = 25;
 
     private ControllerHandler controllerHandler;
     private KeyboardTranslator keyboardTranslator;
@@ -249,6 +277,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         View backgroundTouchView = findViewById(R.id.backgroundTouchView);
         backgroundTouchView.setOnTouchListener(this);
 
+        // Moonbeam: floating menu button, monitor switch button and back = disconnect
+        moonbeam = new MoonbeamUi(this);
+        moonbeam.initButtons();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> moonbeam.confirmDisconnect());
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Request unbuffered input event dispatching for all input classes we handle here.
             // Without this, input events are buffered to be delivered in lock-step with VBlank,
@@ -335,6 +371,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             finish();
             return;
         }
+
+        // Moonbeam: kept so Disconnect can close the running app on the PC
+        quitAddress = new ComputerDetails.AddressTuple(host, port);
+        quitHttpsPort = httpsPort;
+        quitUniqueId = uniqueId;
+        quitServerCert = serverCert;
 
         // Initialize the MediaCodec helper before creating the decoder
         GlPreferences glPrefs = GlPreferences.readPreferences(this);
@@ -493,17 +535,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         InputManager inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         inputManager.registerInputDeviceListener(keyboardTranslator, null);
 
-        // Initialize touch contexts
-        for (int i = 0; i < touchContextMap.length; i++) {
-            if (!prefConfig.touchscreenTrackpad) {
-                touchContextMap[i] = new AbsoluteTouchContext(conn, i, streamView);
-            }
-            else {
-                touchContextMap[i] = new RelativeTouchContext(conn, i,
-                        REFERENCE_HORIZ_RES, REFERENCE_VERT_RES,
-                        streamView, prefConfig);
-            }
-        }
+        // Initialize touch contexts (Moonbeam: mouse or touch, picked in the menu)
+        applyMoonbeamTouchMode();
 
         if (prefConfig.onscreenController) {
             // create virtual onscreen controller
@@ -585,6 +618,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (virtualController != null) {
             // Refresh layout of OSC for possible new screen size
             virtualController.refreshLayout();
+        }
+
+        if (moonbeam != null) {
+            moonbeam.onConfigurationChanged();
         }
     }
 
@@ -2050,29 +2087,28 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 int eventX = (int)(event.getX(actionIndex) + xOffset);
                 int eventY = (int)(event.getY(actionIndex) + yOffset);
 
-                // Special handling for 3 finger gesture
-                if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN &&
-                        event.getPointerCount() == 3) {
-                    // Three fingers down
-                    threeFingerDownTime = event.getEventTime();
-
-                    // Cancel the first and second touches to avoid
-                    // erroneous events
-                    for (TouchContext aTouchContext : touchContextMap) {
-                        aTouchContext.cancelTouch();
-                    }
-
+                // Moonbeam: three or more fingers are a gesture (three-finger tap opens the
+                // keyboard), in every mouse and touch mode
+                if (handleMoonbeamGesture(event)) {
                     return true;
                 }
 
-                // TODO: Re-enable native touch when have a better solution for handling
-                // cancelled touches from Android gestures and 3 finger taps to activate
-                // the software keyboard.
-                /*if (!prefConfig.touchscreenTrackpad && trySendTouchEvent(view, event)) {
-                    // If this host supports touch events and absolute touch is enabled,
-                    // send it directly as a touch event.
-                    return true;
-                }*/
+                // Moonbeam: multi-touch sends real touch input to the host. Re-enabled as
+                // Artemis does; gestures above cancel the host's touches before they start.
+                if (!prefConfig.touchscreenTrackpad && moonbeam.isMultiTouch() && !multiTouchUnsupported &&
+                        getLiTouchTypeFromEvent(event) >= 0) {
+                    if (trySendTouchEvent(view, event)) {
+                        return true;
+                    }
+                    // Host doesn't support touch events: use absolute touch for the rest of the session
+                    multiTouchUnsupported = true;
+                    Toast.makeText(this, R.string.moonbeam_multitouch_unsupported, Toast.LENGTH_LONG).show();
+                }
+
+                // Moonbeam: two-finger tap right-clicks in absolute touch
+                if (!prefConfig.touchscreenTrackpad) {
+                    handleTwoFingerTap(event, xOffset, yOffset);
+                }
 
                 TouchContext context = getTouchContext(actionIndex);
                 if (context == null) {
@@ -2090,16 +2126,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     break;
                 case MotionEvent.ACTION_POINTER_UP:
                 case MotionEvent.ACTION_UP:
-                    if (event.getPointerCount() == 1 &&
-                            (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || (event.getFlags() & MotionEvent.FLAG_CANCELED) == 0)) {
-                        // All fingers up
-                        if (event.getEventTime() - threeFingerDownTime < THREE_FINGER_TAP_THRESHOLD) {
-                            // This is a 3 finger tap to bring up the keyboard
-                            toggleKeyboard();
-                            return true;
-                        }
-                    }
-
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0) {
                         context.cancelTouch();
                     }
@@ -2163,6 +2189,357 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // Unknown class
         return false;
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Moonbeam
+    // ---------------------------------------------------------------------------------------
+
+    private float pointerCentroidX(MotionEvent event) {
+        float sum = 0;
+        for (int i = 0; i < event.getPointerCount(); i++) {
+            sum += event.getX(i);
+        }
+        return sum / event.getPointerCount();
+    }
+
+    private float pointerCentroidY(MotionEvent event) {
+        float sum = 0;
+        for (int i = 0; i < event.getPointerCount(); i++) {
+            sum += event.getY(i);
+        }
+        return sum / event.getPointerCount();
+    }
+
+    private int dpToPx(int dp) {
+        return (int) (dp * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void cancelAllTouches() {
+        for (TouchContext aTouchContext : touchContextMap) {
+            if (aTouchContext != null) {
+                aTouchContext.cancelTouch();
+                aTouchContext.setPointerCount(0);
+            }
+        }
+        twoFingerTapCandidate = false;
+        if (connected && !prefConfig.touchscreenTrackpad && moonbeam.isMultiTouch() && !multiTouchUnsupported) {
+            conn.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_CANCEL_ALL, 0,
+                    0, 0, 0, 0, 0,
+                    MoonBridge.LI_ROT_UNKNOWN);
+        }
+    }
+
+    /**
+     * Three-, four- and five-finger gestures, adapted from Artemis's handleMultiTouchGesture().
+     * Three-finger tap: the keyboard picked in Settings. Four-finger tap and swipes: detected
+     * but not assigned yet. Five-finger tap: removed (ignored).
+     *
+     * @return true if the event belongs to a gesture and must not reach the touch handlers
+     */
+    private boolean handleMoonbeamGesture(MotionEvent event) {
+        int action = event.getActionMasked();
+        int pointerCount = event.getPointerCount();
+
+        if (action == MotionEvent.ACTION_DOWN) {
+            // A new touch always starts fresh, even if an earlier gesture missed its last up
+            gestureActive = false;
+        }
+
+        if (!gestureActive) {
+            if (action == MotionEvent.ACTION_POINTER_DOWN && pointerCount == 3) {
+                gestureActive = true;
+                gestureResolved = false;
+                gestureFingers = 3;
+                gestureStartTime = event.getEventTime();
+                gestureStartX = pointerCentroidX(event);
+                gestureStartY = pointerCentroidY(event);
+
+                // Cancel the first and second touches to avoid erroneous clicks
+                cancelAllTouches();
+                return true;
+            }
+            return false;
+        }
+
+        switch (action) {
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (pointerCount == 4 && !gestureResolved) {
+                    gestureFingers = 4;
+                    gestureStartTime = event.getEventTime();
+                    gestureStartX = pointerCentroidX(event);
+                    gestureStartY = pointerCentroidY(event);
+                }
+                else if (pointerCount >= 5) {
+                    // Five-finger tap is removed: ignore the rest of this gesture
+                    gestureFingers = 5;
+                    gestureResolved = true;
+                }
+                return true;
+
+            case MotionEvent.ACTION_MOVE:
+                if (gestureFingers == 4 && !gestureResolved && pointerCount == 4) {
+                    float dx = pointerCentroidX(event) - gestureStartX;
+                    float dy = pointerCentroidY(event) - gestureStartY;
+                    int threshold = dpToPx(FOUR_FINGER_SWIPE_DISTANCE_DP);
+                    if (Math.abs(dx) >= threshold || Math.abs(dy) >= threshold) {
+                        gestureResolved = true;
+                        if (Math.abs(dx) > Math.abs(dy)) {
+                            onFourFingerSwipe(dx > 0 ? "right" : "left");
+                        }
+                        else {
+                            onFourFingerSwipe(dy > 0 ? "down" : "up");
+                        }
+                    }
+                }
+                return true;
+
+            case MotionEvent.ACTION_POINTER_UP:
+            case MotionEvent.ACTION_UP:
+                if (!gestureResolved) {
+                    // The first finger lifting ends the tap
+                    gestureResolved = true;
+                    if (event.getEventTime() - gestureStartTime < MULTI_FINGER_TAP_THRESHOLD) {
+                        if (gestureFingers == 3) {
+                            moonbeam.toggleChosenKeyboard();
+                        }
+                        else if (gestureFingers == 4) {
+                            onFourFingerTap();
+                        }
+                    }
+                }
+                if (action == MotionEvent.ACTION_UP) {
+                    // All fingers are up
+                    gestureActive = false;
+                }
+                return true;
+
+            case MotionEvent.ACTION_CANCEL:
+                gestureActive = false;
+                // Let the normal cancel handling run too
+                return false;
+
+            default:
+                return true;
+        }
+    }
+
+    private void onFourFingerTap() {
+        // Detected, no action assigned yet
+        LimeLog.info("Moonbeam: four-finger tap");
+    }
+
+    private void onFourFingerSwipe(String direction) {
+        // Detected, no action assigned yet
+        LimeLog.info("Moonbeam: four-finger swipe " + direction);
+    }
+
+    /**
+     * Two-finger tap right-click for absolute touch, which replaces its long-press
+     * right-click. The right-click lands where the first finger touched.
+     */
+    private void handleTwoFingerTap(MotionEvent event, float xOffset, float yOffset) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                twoFingerTapCandidate = false;
+                break;
+
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (event.getPointerCount() == 2) {
+                    twoFingerTapCandidate = true;
+                    twoFingerDownTime = event.getEventTime();
+                    twoFingerStartX0 = event.getX(0);
+                    twoFingerStartY0 = event.getY(0);
+                    twoFingerStartX1 = event.getX(1);
+                    twoFingerStartY1 = event.getY(1);
+                }
+                else {
+                    twoFingerTapCandidate = false;
+                }
+                break;
+
+            case MotionEvent.ACTION_MOVE:
+                if (twoFingerTapCandidate && event.getPointerCount() >= 2) {
+                    int limit = dpToPx(TWO_FINGER_TAP_DISTANCE_DP);
+                    if (Math.abs(event.getX(0) - twoFingerStartX0) > limit ||
+                            Math.abs(event.getY(0) - twoFingerStartY0) > limit ||
+                            Math.abs(event.getX(1) - twoFingerStartX1) > limit ||
+                            Math.abs(event.getY(1) - twoFingerStartY1) > limit) {
+                        twoFingerTapCandidate = false;
+                    }
+                }
+                break;
+
+            case MotionEvent.ACTION_POINTER_UP:
+                if (twoFingerTapCandidate && event.getPointerCount() == 2 &&
+                        event.getEventTime() - twoFingerDownTime < TWO_FINGER_TAP_THRESHOLD) {
+                    int x = (int) Math.min(Math.max(twoFingerStartX0 + xOffset, 0), streamView.getWidth());
+                    int y = (int) Math.min(Math.max(twoFingerStartY0 + yOffset, 0), streamView.getHeight());
+                    conn.sendMousePosition((short) x, (short) y,
+                            (short) streamView.getWidth(), (short) streamView.getHeight());
+                    conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_RIGHT);
+                    // Release after a moment so apps that poll the mouse see the click
+                    new Handler(Looper.getMainLooper()).postDelayed(
+                            () -> conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_RIGHT), 100);
+                }
+                twoFingerTapCandidate = false;
+                break;
+
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                twoFingerTapCandidate = false;
+                break;
+        }
+    }
+
+    /** Builds the touch handlers for the current mode: mouse (trackpad) or touch. */
+    void applyMoonbeamTouchMode() {
+        cancelAllTouches();
+        gestureActive = false;
+
+        for (int i = 0; i < touchContextMap.length; i++) {
+            if (!prefConfig.touchscreenTrackpad) {
+                // Touch mode: absolute touch, with two-finger tap (not long-press) for right-click
+                touchContextMap[i] = new AbsoluteTouchContext(conn, i, streamView, false);
+            }
+            else if (moonbeam.isTrackpadOriginal()) {
+                // Mouse mode, Trackpad setting on: Moonlight's original trackpad
+                touchContextMap[i] = new RelativeTouchContext(conn, i,
+                        REFERENCE_HORIZ_RES, REFERENCE_VERT_RES,
+                        streamView, prefConfig);
+            }
+            else {
+                // Mouse mode, default: Artemis's natural trackpad
+                touchContextMap[i] = new TrackpadContext(conn, i);
+            }
+        }
+    }
+
+    boolean isMoonbeamMouseMode() {
+        return prefConfig.touchscreenTrackpad;
+    }
+
+    void setMoonbeamMouseMode(boolean mouse) {
+        cancelAllTouches();
+        prefConfig.touchscreenTrackpad = mouse;
+        applyMoonbeamTouchMode();
+    }
+
+    /** Shows Android's navigation bar while the Moonbeam menu is open. */
+    void setMoonbeamNavigationShown(boolean shown) {
+        moonbeamNavShown = shown;
+        if (shown) {
+            Handler h = getWindow().getDecorView().getHandler();
+            if (h != null) {
+                h.removeCallbacks(hideSystemUi);
+            }
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                    View.SYSTEM_UI_FLAG_FULLSCREEN);
+        }
+        else {
+            hideSystemUi(300);
+        }
+    }
+
+    /** Disconnect: end the stream and close the running app on the PC. */
+    void disconnectAndQuit() {
+        quitOnStop = true;
+        finish();
+    }
+
+    @Override
+    public void onBackPressed() {
+        // Android 12 and older. Android 13+ uses the OnBackInvokedCallback set in onCreate().
+        if (moonbeam != null) {
+            moonbeam.confirmDisconnect();
+        }
+        else {
+            super.onBackPressed();
+        }
+    }
+
+    private static byte getKeyModifier(short vk) {
+        switch (vk & 0xFF) {
+            case 0xA0: case 0xA1: // Shift
+                return KeyboardPacket.MODIFIER_SHIFT;
+            case 0xA2: case 0xA3: // Ctrl
+                return KeyboardPacket.MODIFIER_CTRL;
+            case 0xA4: case 0xA5: // Alt
+                return KeyboardPacket.MODIFIER_ALT;
+            case 0x5B: case 0x5C: // Windows
+                return KeyboardPacket.MODIFIER_META;
+            default:
+                return 0;
+        }
+    }
+
+    /**
+     * Presses the keys in order, then releases them in reverse, as Artemis's sendKeys() does.
+     * Each key after a modifier is sent with that modifier applied.
+     */
+    void sendKeyCombo(short[] keys) {
+        if (conn == null || !connected) {
+            return;
+        }
+
+        byte modifier = 0;
+        for (short key : keys) {
+            conn.sendKeyboardInput(key, KeyboardPacket.KEY_DOWN, modifier, (byte) 0);
+            modifier |= getKeyModifier(key);
+        }
+
+        final byte heldModifier = modifier;
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            byte releaseModifier = heldModifier;
+            for (int pos = keys.length - 1; pos >= 0; pos--) {
+                // Remove the key's own modifier before releasing it
+                releaseModifier &= (byte) ~getKeyModifier(keys[pos]);
+                conn.sendKeyboardInput(keys[pos], KeyboardPacket.KEY_UP, releaseModifier, (byte) 0);
+            }
+        }, KEY_UP_DELAY);
+    }
+
+    /**
+     * Key events from the full on-screen keyboard. They have no input device, so they skip
+     * the game controller path in handleKeyDown() and go straight to the host.
+     */
+    void sendOnScreenKeyboardKey(KeyEvent event) {
+        if (conn == null || !connected) {
+            return;
+        }
+
+        boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        int keyCode = event.getKeyCode();
+
+        int modifierMask = 0;
+        if (keyCode == KeyEvent.KEYCODE_CTRL_LEFT || keyCode == KeyEvent.KEYCODE_CTRL_RIGHT) {
+            modifierMask = KeyboardPacket.MODIFIER_CTRL;
+        }
+        else if (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) {
+            modifierMask = KeyboardPacket.MODIFIER_SHIFT;
+        }
+        else if (keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ALT_RIGHT) {
+            modifierMask = KeyboardPacket.MODIFIER_ALT;
+        }
+        else if (keyCode == KeyEvent.KEYCODE_META_LEFT || keyCode == KeyEvent.KEYCODE_META_RIGHT) {
+            modifierMask = KeyboardPacket.MODIFIER_META;
+        }
+        if (down) {
+            modifierFlags |= modifierMask;
+        }
+        else {
+            modifierFlags &= ~modifierMask;
+        }
+
+        short translated = keyboardTranslator.translate(keyCode, -1);
+        if (translated == 0) {
+            return;
+        }
+        conn.sendKeyboardInput(translated, down ? KeyboardPacket.KEY_DOWN : KeyboardPacket.KEY_UP,
+                getModifierState(keyCode), (byte) 0);
     }
 
     @Override
@@ -2273,9 +2650,30 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             // thread to keep things smooth for the UI. Inside moonlight-common,
             // we prevent another thread from starting a connection before and
             // during the process of stopping this one.
+            final boolean quitApp = quitOnStop;
+            final Context appContext = getApplicationContext();
             new Thread() {
                 public void run() {
                     conn.stop();
+
+                    // Moonbeam: Disconnect also closes the running app on the PC,
+                    // like Quit on the host's long-press menu in Moonlight
+                    if (quitApp && quitAddress != null) {
+                        Handler mainHandler = new Handler(Looper.getMainLooper());
+                        try {
+                            NvHTTP httpConn = new NvHTTP(quitAddress, quitHttpsPort, quitUniqueId,
+                                    quitServerCert, PlatformBinding.getCryptoProvider(appContext));
+                            httpConn.quitApp();
+                            mainHandler.post(() -> Toast.makeText(appContext,
+                                    appContext.getString(R.string.moonbeam_quit_done, appName),
+                                    Toast.LENGTH_SHORT).show());
+                        } catch (Exception e) {
+                            e.printStackTrace();
+                            mainHandler.post(() -> Toast.makeText(appContext,
+                                    appContext.getString(R.string.moonbeam_quit_failed, String.valueOf(e.getMessage())),
+                                    Toast.LENGTH_LONG).show());
+                        }
+                    }
                 }
             }.start();
         }
@@ -2687,6 +3085,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     public void onSystemUiVisibilityChange(int visibility) {
         // Don't do anything if we're not connected
         if (!connected) {
+            return;
+        }
+
+        // Moonbeam: the navigation bar stays up while the menu is open
+        if (moonbeamNavShown) {
             return;
         }
 
