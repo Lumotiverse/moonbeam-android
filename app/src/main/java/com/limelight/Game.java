@@ -2093,7 +2093,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 // Moonbeam: three or more fingers are a gesture (three-finger tap opens the
                 // keyboard), in every mouse and touch mode
-                if (handleMoonbeamGesture(event)) {
+                if (handleMoonbeamGesture(event, xOffset, yOffset)) {
                     return true;
                 }
 
@@ -2241,7 +2241,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
      *
      * @return true if the event belongs to a gesture and must not reach the touch handlers
      */
-    private boolean handleMoonbeamGesture(MotionEvent event) {
+    private boolean handleMoonbeamGesture(MotionEvent event, float xOffset, float yOffset) {
         int action = event.getActionMasked();
         int pointerCount = event.getPointerCount();
 
@@ -2308,7 +2308,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                             moonbeam.toggleChosenKeyboard();
                         }
                         else if (gestureFingers == 4) {
-                            onFourFingerTap();
+                            onFourFingerTap(gestureStartX + xOffset, gestureStartY + yOffset);
                         }
                     }
                 }
@@ -2328,9 +2328,28 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
     }
 
-    private void onFourFingerTap() {
-        // Detected, no action assigned yet
-        LimeLog.info("Moonbeam: four-finger tap");
+    /** Absolute touch is in use: touch mode, and not real multi-touch input. */
+    private boolean isAbsoluteTouchActive() {
+        return !prefConfig.touchscreenTrackpad && (!moonbeam.isMultiTouch() || multiTouchUnsupported);
+    }
+
+    /**
+     * Four-finger tap: middle-click in absolute touch, at the middle of the four fingers.
+     * No action in the other modes yet.
+     */
+    private void onFourFingerTap(float x, float y) {
+        if (!isAbsoluteTouchActive() || conn == null) {
+            LimeLog.info("Moonbeam: four-finger tap");
+            return;
+        }
+        int clampedX = (int) Math.min(Math.max(x, 0), streamView.getWidth());
+        int clampedY = (int) Math.min(Math.max(y, 0), streamView.getHeight());
+        conn.sendMousePosition((short) clampedX, (short) clampedY,
+                (short) streamView.getWidth(), (short) streamView.getHeight());
+        conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_MIDDLE);
+        // Release after a moment so apps that poll the mouse see the click
+        new Handler(Looper.getMainLooper()).postDelayed(
+                () -> conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_MIDDLE), 100);
     }
 
     private void onFourFingerSwipe(String direction) {
