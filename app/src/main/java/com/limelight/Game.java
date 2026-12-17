@@ -2485,10 +2485,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             return;
         }
 
+        // Same key code format as KeyboardTranslator.translate(): 0x80 prefix + Windows VK code
+        final short[] keyMaps = new short[keys.length];
+        for (int i = 0; i < keys.length; i++) {
+            keyMaps[i] = (short) (0x8000 | (keys[i] & 0xFF));
+        }
+
         byte modifier = 0;
-        for (short key : keys) {
-            conn.sendKeyboardInput(key, KeyboardPacket.KEY_DOWN, modifier, (byte) 0);
-            modifier |= getKeyModifier(key);
+        for (int i = 0; i < keys.length; i++) {
+            conn.sendKeyboardInput(keyMaps[i], KeyboardPacket.KEY_DOWN, modifier, (byte) 0);
+            modifier |= getKeyModifier(keys[i]);
         }
 
         final byte heldModifier = modifier;
@@ -2497,7 +2503,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             for (int pos = keys.length - 1; pos >= 0; pos--) {
                 // Remove the key's own modifier before releasing it
                 releaseModifier &= (byte) ~getKeyModifier(keys[pos]);
-                conn.sendKeyboardInput(keys[pos], KeyboardPacket.KEY_UP, releaseModifier, (byte) 0);
+                conn.sendKeyboardInput(keyMaps[pos], KeyboardPacket.KEY_UP, releaseModifier, (byte) 0);
             }
         }, KEY_UP_DELAY);
     }
