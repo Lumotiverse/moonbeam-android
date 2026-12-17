@@ -1,0 +1,102 @@
+name: Release
+
+# Builds a signed Moonbeam APK.
+# - Push a tag like v0.1.0 to build it and attach Moonbeam0.1.0.apk to a GitHub release.
+# - Or run it by hand (Actions tab > Release > Run workflow) to get the APK as a
+#   downloadable build artifact without making a release.
+#
+# Needs four repository secrets (Settings > Secrets and variables > Actions):
+#   MOONBEAM_KEYSTORE_BASE64   the .jks keystore file, base64-encoded
+#   MOONBEAM_KEYSTORE_PASSWORD the keystore password
+#   MOONBEAM_KEY_ALIAS         the key alias (e.g. moonbeam)
+#   MOONBEAM_KEY_PASSWORD      the key password
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build signed APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Accept Android SDK licenses
+        run: |
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(grep -m1 -oP 'versionName "\K[^"]+' app/build.gradle)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match versionName $VERSION in app/build.gradle"
+            exit 1
+          fi
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MOONBEAM_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::MOONBEAM_KEYSTORE_BASE64 secret is not set"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/moonbeam.jks"
+          echo "MOONBEAM_KEYSTORE_FILE=$RUNNER_TEMP/moonbeam.jks" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        env:
+          MOONBEAM_KEYSTORE_PASSWORD: ${{ secrets.MOONBEAM_KEYSTORE_PASSWORD }}
+          MOONBEAM_KEY_ALIAS: ${{ secrets.MOONBEAM_KEY_ALIAS }}
+          MOONBEAM_KEY_PASSWORD: ${{ secrets.MOONBEAM_KEY_PASSWORD }}
+        run: ./gradlew assembleNonRootRelease
+
+      - name: Name APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/nonRoot/release/app-nonRoot-release.apk \
+             "dist/Moonbeam${{ steps.version.outputs.version }}.apk"
+          # Confirm it is signed before publishing
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner \
+             verify --print-certs "dist/Moonbeam${{ steps.version.outputs.version }}.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Moonbeam${{ steps.version.outputs.version }}
+          path: dist/*.apk
+
+      - name: Publish GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.apk \
+            --title "Moonbeam ${{ steps.version.outputs.version }}" \
+            --generate-notes
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/moonbeam.jks"

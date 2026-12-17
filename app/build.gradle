@@ -175,6 +175,21 @@ android {
         }
     }
 
+    // Release signing. GitHub Actions supplies these from repository secrets
+    // (see .github/workflows/release.yml). Local builds without them produce
+    // an unsigned release APK.
+    def keystorePath = System.getenv("MOONBEAM_KEYSTORE_FILE")
+    signingConfigs {
+        if (keystorePath) {
+            release {
+                storeFile file(keystorePath)
+                storePassword System.getenv("MOONBEAM_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("MOONBEAM_KEY_ALIAS")
+                keyPassword System.getenv("MOONBEAM_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
@@ -186,6 +201,10 @@ android {
             // so it installs beside the official Moonlight app and needs no suffix.
             resValue "string", "app_label", "Moonbeam"
             resValue "string", "app_label_root", "Moonbeam (Root)"
+
+            if (keystorePath) {
+                signingConfig signingConfigs.release
+            }
 
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
