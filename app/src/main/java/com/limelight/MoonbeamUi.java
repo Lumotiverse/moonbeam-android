@@ -496,6 +496,19 @@ final class MoonbeamUi {
         fullKeyboard.toggleVisibility();
     }
 
+    /** Hide the buttons and keyboard in picture-in-picture, where they can't be used. */
+    void setInPictureInPicture(boolean inPip) {
+        if (buttons != null) {
+            buttons.setVisibility(inPip ? View.GONE : View.VISIBLE);
+        }
+        if (inPip) {
+            dismissDialog();
+            if (fullKeyboard != null && fullKeyboard.isKeyboardVisible()) {
+                fullKeyboard.hide();
+            }
+        }
+    }
+
     void onConfigurationChanged() {
         if (fullKeyboard != null) {
             // Resize to the new screen; the view keeps its shown/hidden state

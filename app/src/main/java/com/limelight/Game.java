@@ -784,6 +784,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
         adjustUiStateForPip(isInPictureInPictureMode);
+
+        if (moonbeam != null) {
+            moonbeam.setInPictureInPicture(isInPictureInPictureMode);
+        }
     }
 
     @Override
