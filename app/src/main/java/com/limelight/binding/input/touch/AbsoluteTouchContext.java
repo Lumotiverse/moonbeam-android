@@ -48,6 +48,9 @@ public class AbsoluteTouchContext implements TouchContext {
     private final View targetView;
     private final Handler handler;
 
+    // Moonbeam turns this off and uses a two-finger tap (handled in Game) for right-click instead.
+    private final boolean longPressRightClick;
+
     private final Runnable leftButtonUpRunnable = new Runnable() {
         @Override
         public void run() {
@@ -68,6 +71,12 @@ public class AbsoluteTouchContext implements TouchContext {
 
     public AbsoluteTouchContext(NvConnection conn, int actionIndex, View view)
     {
+        this(conn, actionIndex, view, true);
+    }
+
+    public AbsoluteTouchContext(NvConnection conn, int actionIndex, View view, boolean longPressRightClick)
+    {
+        this.longPressRightClick = longPressRightClick;
         this.conn = conn;
         this.actionIndex = actionIndex;
         this.targetView = view;
@@ -96,7 +105,9 @@ public class AbsoluteTouchContext implements TouchContext {
         if (actionIndex == 0) {
             // Start the timers
             startTapDownTimer();
-            startLongPressTimer();
+            if (longPressRightClick) {
+                startLongPressTimer();
+            }
         }
 
         return true;
