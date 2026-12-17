@@ -50,4 +50,36 @@
         android:preferKeepClear="true"
         android:visibility="gone" />
 
+    <!-- Moonbeam: floating menu button with the monitor switch button locked below it.
+         The whole column is dragged by the menu button; Game.java restores its saved position. -->
+    <LinearLayout
+        android:id="@+id/moonbeamButtons"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:orientation="vertical"
+        android:elevation="9999dp">
+
+        <ImageButton
+            android:id="@+id/floatingMenuButton"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/moonbeam_floating_button"
+            android:contentDescription="@string/moonbeam_cd_menu_button"
+            android:src="@drawable/ic_moonbeam_menu"
+            android:padding="8dp"
+            android:scaleType="fitCenter" />
+
+        <ImageButton
+            android:id="@+id/monitorSwitchButton"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/moonbeam_floating_button"
+            android:contentDescription="@string/moonbeam_cd_monitor_button"
+            android:src="@drawable/ic_moonbeam_monitor"
+            android:padding="8dp"
+            android:scaleType="fitCenter" />
+    </LinearLayout>
+
 </merge>
