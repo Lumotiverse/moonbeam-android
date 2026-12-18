@@ -160,8 +160,31 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
         allApps.clear();
     }
 
+    // Moonbeam: in portrait, three apps per row (see layout-port/app_grid_view.xml), keeping
+    // Moonlight's 3:4 box-art shape
+    private static final int PORTRAIT_COLUMNS = 3;
+    private static final int PORTRAIT_GRID_PADDING_DP = 16;
+
+    private void sizeTileForPortrait(View parentView) {
+        if (context.getResources().getConfiguration().orientation !=
+                android.content.res.Configuration.ORIENTATION_PORTRAIT) {
+            return;
+        }
+        android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+        int gridPadding = Math.round(PORTRAIT_GRID_PADDING_DP * metrics.density);
+        int column = (metrics.widthPixels - 2 * gridPadding) / PORTRAIT_COLUMNS;
+        android.view.ViewGroup.LayoutParams params = parentView.getLayoutParams();
+        if (params != null) {
+            params.width = column;
+            params.height = column * 4 / 3;
+            parentView.setLayoutParams(params);
+        }
+    }
+
     @Override
     public void populateView(View parentView, ImageView imgView, ProgressBar prgView, TextView txtView, ImageView overlayView, AppView.AppObject obj) {
+        sizeTileForPortrait(parentView);
+
         // Let the cached asset loader handle it
         loader.populateImageView(obj.app, imgView, txtView);
 

@@ -52,8 +52,8 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
         return itemList.remove(computer);
     }
 
-    // Moonbeam: in portrait, three hosts per row (see layout-port/pc_grid_view.xml)
-    private static final int PORTRAIT_COLUMNS = 3;
+    // Moonbeam: in portrait, two hosts per row (see layout-port/pc_grid_view.xml)
+    private static final int PORTRAIT_COLUMNS = 2;
     private static final int PORTRAIT_GRID_PADDING_DP = 16;
     private static final int PORTRAIT_TILE_PADDING_DP = 8;
 

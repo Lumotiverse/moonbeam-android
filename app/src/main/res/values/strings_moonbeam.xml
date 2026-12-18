@@ -3,32 +3,32 @@
 <resources>
     <string name="virtual_keyboard_hide">Hide\nKBD</string>
 
-    <string name="moonbeam_menu_title">Moonbeam</string>
-    <string name="moonbeam_menu_touch_mode">Touch mode</string>
-    <string name="moonbeam_menu_mouse_mode">Mouse mode</string>
+    <string name="moonbeam_menu_title">OPTIONS</string>
     <string name="moonbeam_menu_monitors">Monitors…</string>
+    <string name="moonbeam_mode_mouse">Mouse</string>
+    <string name="moonbeam_mode_touch">Touch</string>
     <string name="moonbeam_menu_settings">Settings…</string>
     <string name="moonbeam_menu_minimize">Minimize</string>
     <string name="moonbeam_menu_disconnect">Disconnect</string>
 
     <string name="moonbeam_settings_title">Settings</string>
     <string name="moonbeam_settings_task_manager">Open Task Manager</string>
-    <string name="moonbeam_settings_keyboard_type">Keyboard type: %1$s</string>
+    <string name="moonbeam_settings_keyboard_type">Keyboard: %1$s</string>
     <string name="moonbeam_keyboard_full">Full PC keyboard</string>
     <string name="moonbeam_keyboard_soft">Soft keyboard</string>
     <string name="moonbeam_settings_trackpad">Trackpad: %1$s</string>
     <string name="moonbeam_trackpad_natural">Natural</string>
     <string name="moonbeam_trackpad_original">Original Moonlight</string>
-    <string name="moonbeam_settings_touchscreen">Touchscreen mode: %1$s</string>
+    <string name="moonbeam_settings_touchscreen">Touch: %1$s</string>
     <string name="moonbeam_touch_absolute">Absolute touch</string>
     <string name="moonbeam_touch_multi">Multi-touch</string>
-    <string name="moonbeam_choose_keyboard_type">Keyboard type</string>
+    <string name="moonbeam_choose_keyboard_type">Keyboard</string>
     <string name="moonbeam_keyboard_full_desc">Every PC key on screen, including Ctrl, Alt, Esc and F-keys</string>
     <string name="moonbeam_keyboard_soft_desc">Your phone\'s own keyboard</string>
     <string name="moonbeam_choose_trackpad">Trackpad</string>
     <string name="moonbeam_trackpad_natural_desc">Laptop-style. Double-tap to drag; hold or two-finger tap to right-click</string>
     <string name="moonbeam_trackpad_original_desc">Moonlight\'s own. Hold to drag; two-finger tap to right-click</string>
-    <string name="moonbeam_choose_touchscreen">Touchscreen mode</string>
+    <string name="moonbeam_choose_touchscreen">Touch</string>
     <string name="moonbeam_touch_absolute_desc">Tap clicks where you touch</string>
     <string name="moonbeam_touch_multi_desc">Real touch for Windows: pinch and gestures work, some games ignore it</string>
     <string name="moonbeam_monitors_title">Monitors</string>
@@ -42,7 +42,7 @@
 
     <string name="moonbeam_settings_fps_on">FPS counter: On</string>
     <string name="moonbeam_settings_fps_off">FPS counter: Off</string>
-    <string name="moonbeam_fps">%1$d FPS</string>
+    <string name="moonbeam_fps">%1$d</string>
     <string name="moonbeam_monitor_toast">Monitor %1$d</string>
     <string name="moonbeam_multitouch_unsupported">This host doesn\'t support multi-touch, using absolute touch</string>
 

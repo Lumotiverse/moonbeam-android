@@ -4,6 +4,9 @@ import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
+import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.preference.PreferenceManager;
@@ -15,11 +18,17 @@ import android.util.TypedValue;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.Gravity;
+import android.view.VelocityTracker;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import com.limelight.binding.input.virtual_controller.keyboard.KeyBoardLayoutController;
+
+import java.util.Collections;
 
 /**
  * Moonbeam's in-stream controls: the floating menu button, the monitor switch and
@@ -41,6 +50,8 @@ final class MoonbeamUi {
     // Renamed when the default spot moved, so older saved spots reset once
     private static final String PREF_BUTTONS_X = "moonbeam_buttons_pos_x";
     private static final String PREF_BUTTONS_Y = "moonbeam_buttons_pos_y";
+    // Size of the buttons when the position was saved (0 = the original 40 dp buttons)
+    private static final String PREF_BUTTONS_SIZE = "moonbeam_buttons_size_dp";
     // Mouse vs touch is Moonlight's own "touchscreen as trackpad" setting, so both stay in step
     static final String PREF_MOUSE_MODE = "checkbox_touchscreen_trackpad";
 
@@ -54,9 +65,15 @@ final class MoonbeamUi {
     private static final short VK_ESCAPE = 0x1B;
     private static final short VK_F1 = 0x70;
 
-    private static final int BUTTON_DIAMETER_DP = 40;
+    private static final int BUTTON_DIAMETER_DP = 50;
+    // Button column size before 0.1.2 (three 40 dp buttons) and now, for moving old saved spots
+    private static final int OLD_BUTTON_DIAMETER_DP = 40;
+    private static final int OLD_COLUMN_HEIGHT_DP = 160;
     private static final int DRAG_THRESHOLD_DP = 10;
-    private static final int SWIPE_THRESHOLD_DP = 45;
+    // A short swipe, or a quick flick, switches monitor; short enough to work near the screen edge
+    private static final int SWIPE_THRESHOLD_DP = 24;
+    private static final int FLICK_MIN_DISTANCE_DP = 10;
+    private static final int FLICK_VELOCITY_DP_PER_S = 300;
     private static final long FOCUS_RETRY_MS = 10;
     private static final int FOCUS_MAX_TRIES = 200; // 2 seconds
     private static final int DESCRIPTION_COLOR = 0xFF9E9E9E;
@@ -81,6 +98,7 @@ final class MoonbeamUi {
 
     // Monitor button swipe state
     private float swipeStartRawX, swipeStartRawY;
+    private VelocityTracker swipeVelocity;
 
     MoonbeamUi(Game game) {
         this.game = game;
@@ -198,6 +216,12 @@ final class MoonbeamUi {
             }
         });
         buttons.post(this::restoreButtonPosition);
+
+        // Stop Android's edge-swipe back gesture from taking swipes that start on the buttons
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            buttons.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
+                    v.setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, r - l, b - t))));
+        }
     }
 
     private int dp(float value) {
@@ -222,9 +246,24 @@ final class MoonbeamUi {
         // Stored as fractions of the free space so the spot survives rotation
         float fx = prefs.getFloat(PREF_BUTTONS_X, -1f);
         float fy = prefs.getFloat(PREF_BUTTONS_Y, -1f);
+        View parent = (View) buttons.getParent();
+        if (fx >= 0 && fy >= 0 && prefs.getInt(PREF_BUTTONS_SIZE, 0) != BUTTON_DIAMETER_DP &&
+                parent.getWidth() > 0 && buttons.getWidth() > 0) {
+            // Saved with the old 40 dp buttons: keep the column's right edge and top where they
+            // were, so the bigger buttons grow left and down
+            float oldX = fx * Math.max(0, parent.getWidth() - dp(OLD_BUTTON_DIAMETER_DP));
+            float oldY = fy * Math.max(0, parent.getHeight() - dp(OLD_COLUMN_HEIGHT_DP));
+            float newX = Math.max(0, Math.min(maxButtonsX(), oldX - dp(BUTTON_DIAMETER_DP - OLD_BUTTON_DIAMETER_DP)));
+            float newY = Math.max(0, Math.min(maxButtonsY(), oldY));
+            buttons.setX(newX);
+            buttons.setY(newY);
+            saveButtonPosition();
+            alignFpsView();
+            return;
+        }
         if (fx < 0 || fy < 0) {
-            // First run: top left, one button-width in from the edge and a little down
-            buttons.setX(Math.min(dp(BUTTON_DIAMETER_DP), maxButtonsX()));
+            // First run: top left, with the column's right edge 80 dp in and a little down
+            buttons.setX(Math.min(dp(80 - BUTTON_DIAMETER_DP), maxButtonsX()));
             buttons.setY(Math.min(dp(24), maxButtonsY()));
         }
         else {
@@ -256,6 +295,7 @@ final class MoonbeamUi {
         prefs.edit()
                 .putFloat(PREF_BUTTONS_X, maxX > 0 ? buttons.getX() / maxX : 0f)
                 .putFloat(PREF_BUTTONS_Y, maxY > 0 ? buttons.getY() / maxY : 0f)
+                .putInt(PREF_BUTTONS_SIZE, BUTTON_DIAMETER_DP)
                 .apply();
     }
 
@@ -315,18 +355,37 @@ final class MoonbeamUi {
             case MotionEvent.ACTION_DOWN:
                 swipeStartRawX = event.getRawX();
                 swipeStartRawY = event.getRawY();
+                if (swipeVelocity != null) {
+                    swipeVelocity.recycle();
+                }
+                swipeVelocity = VelocityTracker.obtain();
+                trackSwipe(event);
                 view.setPressed(true);
                 return true;
 
             case MotionEvent.ACTION_MOVE:
+                trackSwipe(event);
                 return true;
 
             case MotionEvent.ACTION_UP: {
                 view.setPressed(false);
-                // A tap does nothing: only a sideways swipe past the threshold switches
+                trackSwipe(event);
+                // A tap does nothing: only a sideways swipe past the threshold, or a quick
+                // sideways flick, switches
                 float dx = event.getRawX() - swipeStartRawX;
                 float dy = event.getRawY() - swipeStartRawY;
-                if (Math.abs(dx) >= dp(SWIPE_THRESHOLD_DP) && Math.abs(dx) > Math.abs(dy)) {
+                float vx = 0;
+                if (swipeVelocity != null) {
+                    swipeVelocity.computeCurrentVelocity(1000);
+                    vx = swipeVelocity.getXVelocity();
+                    swipeVelocity.recycle();
+                    swipeVelocity = null;
+                }
+                boolean sideways = Math.abs(dx) > Math.abs(dy);
+                boolean swiped = Math.abs(dx) >= dp(SWIPE_THRESHOLD_DP);
+                boolean flicked = Math.abs(dx) >= dp(FLICK_MIN_DISTANCE_DP) &&
+                        Math.abs(vx) >= dp(FLICK_VELOCITY_DP_PER_S) && Math.signum(vx) == Math.signum(dx);
+                if (sideways && (swiped || flicked)) {
                     switchMonitor(dx > 0 ? 1 : -1);
                 }
                 return true;
@@ -334,10 +393,24 @@ final class MoonbeamUi {
 
             case MotionEvent.ACTION_CANCEL:
                 view.setPressed(false);
+                if (swipeVelocity != null) {
+                    swipeVelocity.recycle();
+                    swipeVelocity = null;
+                }
                 return true;
 
             default:
                 return false;
+        }
+    }
+
+    private void trackSwipe(MotionEvent event) {
+        if (swipeVelocity != null) {
+            // Track in screen coordinates: the event's own are relative to the button
+            MotionEvent copy = MotionEvent.obtain(event);
+            copy.setLocation(event.getRawX(), event.getRawY());
+            swipeVelocity.addMovement(copy);
+            copy.recycle();
         }
     }
 
@@ -477,26 +550,86 @@ final class MoonbeamUi {
     }
 
     void showMenu() {
-        // The item names the mode it switches to
-        int switchTo = game.isMoonbeamMouseMode() ?
-                R.string.moonbeam_menu_touch_mode : R.string.moonbeam_menu_mouse_mode;
-
-        showList(game.getString(R.string.moonbeam_menu_title),
-                new String[]{
-                        game.getString(switchTo),
-                        game.getString(R.string.moonbeam_menu_monitors),
+        Action[] actions = {
+                this::showSettings,
+                game::finish, // Moonlight's usual back behaviour: stream stops, game keeps running
+                this::confirmDisconnect,
+        };
+        showDialog(new AlertDialog.Builder(game)
+                .setCustomTitle(buildOptionsTitle())
+                .setItems(new String[]{
                         game.getString(R.string.moonbeam_menu_settings),
                         game.getString(R.string.moonbeam_menu_minimize),
                         game.getString(R.string.moonbeam_menu_disconnect),
-                },
-                new Action[]{
-                        this::toggleMouseTouch,
-                        this::showMonitors,
-                        this::showSettings,
-                        game::finish, // Moonlight's usual back behaviour: stream stops, game keeps running
-                        this::confirmDisconnect,
-                },
-                this::confirmDisconnect);
+                }, (d, which) -> {
+                    currentDialog = null;
+                    actions[which].run();
+                }), this::confirmDisconnect);
+    }
+
+    /**
+     * "OPTIONS" heading with outlined Mouse and Touch buttons below it. The active mode is
+     * shown normally and the other greyed out; tapping the greyed one switches to it.
+     */
+    private View buildOptionsTitle() {
+        LinearLayout column = new LinearLayout(game);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPadding(dp(24), dp(20), dp(24), dp(4));
+
+        TextView title = new TextView(game);
+        title.setText(R.string.moonbeam_menu_title);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        column.addView(title);
+
+        LinearLayout row = new LinearLayout(game);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowParams.topMargin = dp(16);
+        column.addView(row, rowParams);
+
+        TextView mouse = buildModeButton(R.string.moonbeam_mode_mouse);
+        TextView touch = buildModeButton(R.string.moonbeam_mode_touch);
+        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        left.rightMargin = dp(6);
+        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        right.leftMargin = dp(6);
+        row.addView(mouse, left);
+        row.addView(touch, right);
+
+        Runnable refresh = () -> {
+            boolean mouseMode = game.isMoonbeamMouseMode();
+            mouse.setAlpha(mouseMode ? 1f : 0.35f);
+            touch.setAlpha(mouseMode ? 0.35f : 1f);
+        };
+        mouse.setOnClickListener(v -> {
+            if (!game.isMoonbeamMouseMode()) {
+                setMouseMode(true);
+                refresh.run();
+            }
+        });
+        touch.setOnClickListener(v -> {
+            if (game.isMoonbeamMouseMode()) {
+                setMouseMode(false);
+                refresh.run();
+            }
+        });
+        refresh.run();
+        return column;
+    }
+
+    private TextView buildModeButton(int textRes) {
+        TextView button = new TextView(game);
+        button.setText(textRes);
+        button.setGravity(Gravity.CENTER);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        button.setPadding(dp(8), dp(10), dp(8), dp(10));
+        GradientDrawable outline = new GradientDrawable();
+        outline.setCornerRadius(dp(8));
+        outline.setStroke(dp(1), button.getCurrentTextColor());
+        button.setBackground(outline);
+        button.setClickable(true);
+        return button;
     }
 
     private void showSettings() {
@@ -510,6 +643,7 @@ final class MoonbeamUi {
         showList(game.getString(R.string.moonbeam_settings_title),
                 new String[]{
                         game.getString(R.string.moonbeam_settings_task_manager),
+                        game.getString(R.string.moonbeam_menu_monitors),
                         game.getString(R.string.moonbeam_settings_keyboard_type, keyboard),
                         game.getString(R.string.moonbeam_settings_trackpad, trackpad),
                         game.getString(R.string.moonbeam_settings_touchscreen, touch),
@@ -519,6 +653,7 @@ final class MoonbeamUi {
                 new Action[]{
                         () -> runWithGameFocus(() ->
                                 game.sendKeyCombo(new short[]{VK_LCONTROL, VK_LSHIFT, VK_ESCAPE})),
+                        this::showMonitors,
                         this::pickKeyboardType,
                         this::pickTrackpad,
                         this::pickTouchscreenMode,
@@ -593,7 +728,7 @@ final class MoonbeamUi {
                         this::pickMainMonitor,
                         () -> pickMonitorOrder(new int[getMonitorCount()], 0),
                 },
-                this::showMenu);
+                this::showSettings);
     }
 
     private CharSequence[] numberOptions(int max) {
@@ -695,11 +830,9 @@ final class MoonbeamUi {
                 });
     }
 
-    private void toggleMouseTouch() {
-        boolean mouse = !game.isMoonbeamMouseMode();
+    private void setMouseMode(boolean mouse) {
         putBoolean(PREF_MOUSE_MODE, mouse);
         game.setMoonbeamMouseMode(mouse);
-        showToast(game.getString(mouse ? R.string.moonbeam_menu_mouse_mode : R.string.moonbeam_menu_touch_mode));
     }
 
     // ---------------------------------------------------------------------------------------
