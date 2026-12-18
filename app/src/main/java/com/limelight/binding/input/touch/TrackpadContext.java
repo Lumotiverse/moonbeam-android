@@ -1,5 +1,6 @@
 // Adapted for Moonbeam from Artemis (github.com/ClassicOldSong/moonlight-android), GPLv3.
-// Natural laptop-style trackpad: tap to click, double-tap to drag, two-finger scroll and right-click.
+// Natural laptop-style trackpad: tap to click, double-tap to drag, two-finger scroll,
+// two-finger tap or (Moonbeam) hold one finger still to right-click.
 package com.limelight.binding.input.touch;
 
 import android.os.Handler;
@@ -32,6 +33,7 @@ public class TrackpadContext implements TouchContext {
     private double velocityY = 0.0;
     private long lastMoveTime;
     private boolean isScrollTransitioning = false;
+    private boolean longPressFired = false;
 
     private final NvConnection conn;
     private final int actionIndex;
@@ -53,6 +55,8 @@ public class TrackpadContext implements TouchContext {
     private static final int MOMENTUM_FRAME_INTERVAL_MS = 10;
     private static final int FLICK_VELOCITY_DECAY_TIMEOUT_MS = 50;
     private static final int SCROLL_TRANSITION_TIMEOUT_MS = 200;
+    // Moonbeam: holding one finger still this long right-clicks
+    private static final int LONG_PRESS_TIME_THRESHOLD = 600;
 
     public TrackpadContext(NvConnection conn, int actionIndex) {
         this.conn = conn;
@@ -65,6 +69,26 @@ public class TrackpadContext implements TouchContext {
         this.swapAxis = swapAxis;
         this.sensitivityX = (float) sensitivityX / 100;
         this.sensitivityY = (float) sensitivityY / 100;
+    }
+
+    // Moonbeam: hold to right-click
+    private final Runnable longPressRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (cancelled || confirmedMove || confirmedDrag || confirmedScroll ||
+                    pointerCount != 1 || maxPointerCountInGesture != 1) {
+                return;
+            }
+            longPressFired = true;
+            isClickPending = false;
+            isDblClickPending = false;
+            conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_RIGHT);
+            conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_RIGHT);
+        }
+    };
+
+    private void cancelLongPress() {
+        handler.removeCallbacks(longPressRunnable);
     }
 
     private final Runnable scrollTransitionRunnable = new Runnable() {
@@ -205,12 +229,21 @@ public class TrackpadContext implements TouchContext {
             velocityX = 0;
             velocityY = 0;
             lastMoveTime = eventTime;
+            longPressFired = false;
             if (isClickPending) {
                 isClickPending = false;
                 isDblClickPending = true;
                 confirmedDrag = true;
             }
+
+            // Moonbeam: start the hold-to-right-click timer for a single fresh finger
+            // (not tap-then-hold, which drags)
+            cancelLongPress();
+            if (actionIndex == 0 && pointerCount == 1 && !confirmedDrag) {
+                handler.postDelayed(longPressRunnable, LONG_PRESS_TIME_THRESHOLD);
+            }
         } else {
+            cancelLongPress();
             if (pointerCount == 2 && !confirmedMove) {
                 conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_MIDDLE);
                 conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_MIDDLE);
@@ -238,7 +271,14 @@ public class TrackpadContext implements TouchContext {
 
     @Override
     public void touchUpEvent(int eventX, int eventY, long eventTime) {
+        cancelLongPress();
         if (cancelled) {
+            return;
+        }
+
+        if (longPressFired) {
+            // The hold already right-clicked; lifting the finger does nothing more
+            longPressFired = false;
             return;
         }
 
@@ -313,6 +353,9 @@ public class TrackpadContext implements TouchContext {
             long deltaTime = eventTime - lastMoveTime;
 
             checkForConfirmedMove(eventX, eventY);
+            if (confirmedMove) {
+                cancelLongPress();
+            }
 
             if (isDblClickPending) {
                 isDblClickPending = false;
@@ -416,6 +459,7 @@ public class TrackpadContext implements TouchContext {
     @Override
     public void cancelTouch() {
         cancelled = true;
+        cancelLongPress();
 
         if (isFlicking) {
             isFlicking = false;
@@ -434,6 +478,9 @@ public class TrackpadContext implements TouchContext {
 
     @Override
     public void setPointerCount(int pointerCount) {
+        if (pointerCount != 1) {
+            cancelLongPress();
+        }
         if (this.pointerCount == 2 && pointerCount == 1) {
             // We just finished a 2-finger scroll.
             // Block mouse movement for a short period to avoid stray movement

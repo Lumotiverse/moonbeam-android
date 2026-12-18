@@ -16,8 +16,9 @@ Every important action is one or two taps.
   Set the monitor count (up to 12) and which number your main display is in Settings.
 * **Menu**: Keyboard, Mouse/Touch, Settings (Task Manager, keyboard type, trackpad, monitor count, touchscreen mode,
   main monitor), Minimize and Disconnect.
-* **Mouse modes, switchable mid-stream**: a natural laptop-style trackpad (from Artemis), Moonlight's original trackpad,
-  or touchscreen mode (absolute touch with two-finger-tap right-click, or real multi-touch).
+* **Mouse modes, switchable mid-stream**: a natural laptop-style trackpad from Artemis (tap to click, double-tap to drag,
+  two-finger tap or hold to right-click), Moonlight's original trackpad, or touchscreen mode. Touchscreen mode is absolute
+  touch (two-finger tap right-clicks, four-finger tap middle-clicks) or real multi-touch.
 * **Full PC keyboard** from Artemis, or Moonlight's own soft keyboard. A three-finger tap opens whichever one you choose.
 * **Back button** disconnects and closes the game on the PC, after a confirm. Minimize in the menu pauses instead.
 
