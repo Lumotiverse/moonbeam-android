@@ -6,6 +6,7 @@ import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -29,6 +30,7 @@ import android.widget.Toast;
 import com.limelight.binding.input.virtual_controller.keyboard.KeyBoardLayoutController;
 
 import java.util.Collections;
+import java.util.Locale;
 
 /**
  * Moonbeam's in-stream controls: the floating menu button, the monitor switch and
@@ -52,6 +54,9 @@ final class MoonbeamUi {
     private static final String PREF_BUTTONS_Y = "moonbeam_buttons_pos_y";
     // Size of the buttons when the position was saved (0 = the original 40 dp buttons)
     private static final String PREF_BUTTONS_SIZE = "moonbeam_buttons_size_dp";
+    // Set once saved spots have been moved up by BUTTONS_RAISE_DP (0.1.3)
+    private static final String PREF_BUTTONS_RAISED = "moonbeam_buttons_raised";
+    private static final int BUTTONS_RAISE_DP = 16;
     // Mouse vs touch is Moonlight's own "touchscreen as trackpad" setting, so both stay in step
     static final String PREF_MOUSE_MODE = "checkbox_touchscreen_trackpad";
 
@@ -77,6 +82,7 @@ final class MoonbeamUi {
     private static final long FOCUS_RETRY_MS = 10;
     private static final int FOCUS_MAX_TRIES = 200; // 2 seconds
     private static final int DESCRIPTION_COLOR = 0xFF9E9E9E;
+    private static final int DIALOG_CORNER_DP = 12;
 
     private final Game game;
     private final SharedPreferences prefs;
@@ -262,13 +268,18 @@ final class MoonbeamUi {
             return;
         }
         if (fx < 0 || fy < 0) {
-            // First run: top left, with the column's right edge 80 dp in and a little down
+            // First run: top left, with the column's right edge 80 dp in, close to the top
             buttons.setX(Math.min(dp(80 - BUTTON_DIAMETER_DP), maxButtonsX()));
-            buttons.setY(Math.min(dp(24), maxButtonsY()));
+            buttons.setY(Math.min(dp(8), maxButtonsY()));
         }
         else {
             buttons.setX(Math.min(1f, fx) * maxButtonsX());
             buttons.setY(Math.min(1f, fy) * maxButtonsY());
+            if (!prefs.getBoolean(PREF_BUTTONS_RAISED, false) && maxButtonsY() > 0) {
+                // Spots saved before 0.1.3 move up once, like the new default
+                buttons.setY(Math.max(0, buttons.getY() - dp(BUTTONS_RAISE_DP)));
+                saveButtonPosition();
+            }
         }
         alignFpsView();
     }
@@ -296,6 +307,7 @@ final class MoonbeamUi {
                 .putFloat(PREF_BUTTONS_X, maxX > 0 ? buttons.getX() / maxX : 0f)
                 .putFloat(PREF_BUTTONS_Y, maxY > 0 ? buttons.getY() / maxY : 0f)
                 .putInt(PREF_BUTTONS_SIZE, BUTTON_DIAMETER_DP)
+                .putBoolean(PREF_BUTTONS_RAISED, true)
                 .apply();
     }
 
@@ -492,12 +504,34 @@ final class MoonbeamUi {
 
         currentDialog = dialog;
         dialog.show();
+        roundCorners(dialog);
+    }
+
+    /** Slightly rounded corners, in the dialog's own background colour and margins. */
+    private void roundCorners(AlertDialog dialog) {
+        if (dialog.getWindow() == null) {
+            return;
+        }
+        TypedValue value = new TypedValue();
+        int color = 0xFF303030;
+        if (dialog.getContext().getTheme().resolveAttribute(android.R.attr.colorBackground, value, true) &&
+                value.type >= TypedValue.TYPE_FIRST_COLOR_INT && value.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+            color = value.data;
+        }
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(color);
+        background.setCornerRadius(dp(DIALOG_CORNER_DP));
+        dialog.getWindow().setBackgroundDrawable(new InsetDrawable(background, dp(16)));
+    }
+
+    private static String header(String text) {
+        return text.toUpperCase(Locale.getDefault());
     }
 
     /** A plain list of actions. */
     private void showList(String title, String[] labels, Action[] actions, Action onBack) {
         showDialog(new AlertDialog.Builder(game)
-                .setTitle(title)
+                .setTitle(header(title))
                 .setItems(labels, (d, which) -> {
                     // Mark this dialog as finished before running, so an action that
                     // opens another dialog keeps the navigation bar up
@@ -509,7 +543,7 @@ final class MoonbeamUi {
     /** A list of options with the current one selected. Picking one applies it and goes back. */
     private void showChoice(String title, CharSequence[] options, int selected, Choice choice, Action back) {
         showDialog(new AlertDialog.Builder(game)
-                .setTitle(title)
+                .setTitle(header(title))
                 .setSingleChoiceItems(options, selected, (d, which) -> {
                     currentDialog = null;
                     d.dismiss();
@@ -583,6 +617,8 @@ final class MoonbeamUi {
 
         LinearLayout row = new LinearLayout(game);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        // Each button takes a quarter of the width (half their earlier size)
+        row.setWeightSum(4);
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rowParams.topMargin = dp(16);
@@ -841,12 +877,13 @@ final class MoonbeamUi {
 
     void confirmDisconnect() {
         dismissDialog();
-        new AlertDialog.Builder(game)
-                .setTitle(R.string.moonbeam_disconnect_title)
+        AlertDialog dialog = new AlertDialog.Builder(game)
+                .setTitle(header(game.getString(R.string.moonbeam_disconnect_title)))
                 .setMessage(R.string.moonbeam_disconnect_message)
                 .setPositiveButton(R.string.moonbeam_disconnect_yes, (d, w) -> game.disconnectAndQuit())
                 .setNegativeButton(R.string.moonbeam_cancel, null)
                 .show();
+        roundCorners(dialog);
     }
 
     // ---------------------------------------------------------------------------------------
