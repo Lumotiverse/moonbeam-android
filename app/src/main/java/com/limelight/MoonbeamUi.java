@@ -952,6 +952,13 @@ final class MoonbeamUi {
         }
         window.setFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // Lay out over the camera cutout like the stream does, so the dialog is centred
+            // on the same middle as the video instead of the space beside the cutout
+            WindowManager.LayoutParams attrs = window.getAttributes();
+            attrs.layoutInDisplayCutoutMode = game.getWindow().getAttributes().layoutInDisplayCutoutMode;
+            window.setAttributes(attrs);
+        }
         dialog.show();
         window.getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE |

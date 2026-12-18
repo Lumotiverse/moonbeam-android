@@ -23,7 +23,7 @@ Every important action is one or two taps.
   two-finger tap or hold to right-click), Moonlight's original trackpad, or touchscreen mode (absolute touch, or real
   multi-touch). A four-finger tap middle-clicks in every mode except multi-touch.
 * **FPS counter**: optional, at the bottom left, turned on in the in-stream Settings menu.
-* **Battery**: the phone's battery level in the top-right corner, red below 20%.
+* **Battery**: a small icon in the top-right corner showing the phone's battery level, red below 20%.
 * **Full PC keyboard** from Artemis, or Moonlight's own soft keyboard. A three-finger tap opens whichever one you choose.
 * **Back** closes the options menu (or goes up from a submenu) and does nothing during the stream; **long-press back** asks to disconnect. **Home** minimizes: the stream stops and the game keeps running. Minimize and Disconnect (which also closes the game on the PC, after a confirm) are in the options menu.
 

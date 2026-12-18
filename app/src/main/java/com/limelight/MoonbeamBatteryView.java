@@ -10,8 +10,9 @@ import android.view.View;
 
 /**
  * Moonbeam: small battery indicator for the phone's own battery, shown in the stream's
- * top-right corner. A percentage then a battery outline whose fill follows the level.
- * Grey like the floating buttons, red below 20%.
+ * top-right corner: a battery outline whose fill follows the level. Grey like the floating
+ * buttons, red below 20%. The view keeps the width it had with a "100%" label after the icon,
+ * so the icon's left edge stays put in the right-aligned spot.
  */
 public class MoonbeamBatteryView extends View {
     private static final int NORMAL_COLOR = 0xFF808080;
@@ -64,23 +65,16 @@ public class MoonbeamBatteryView extends View {
         if (level == this.level) {
             return;
         }
-        boolean widthChanged = String.valueOf(level).length() != String.valueOf(this.level).length();
         this.level = level;
         setColor(level < LOW_LEVEL ? LOW_COLOR : NORMAL_COLOR);
         setContentDescription(level + "%");
-        if (widthChanged) {
-            requestLayout();
-        }
         invalidate();
-    }
-
-    private String text() {
-        return level < 0 ? "" : level + "%";
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        float textWidth = textPaint.measureText(text());
+        // Fixed width (as if "100%" followed the icon) so the icon never moves
+        float textWidth = textPaint.measureText("100%");
         Paint.FontMetrics metrics = textPaint.getFontMetrics();
         float textHeight = metrics.descent - metrics.ascent;
         int width = (int) Math.ceil(getPaddingLeft() + textWidth + gap + bodyWidth + nubWidth + getPaddingRight());
@@ -95,14 +89,8 @@ public class MoonbeamBatteryView extends View {
         }
         float centerY = getHeight() / 2f;
 
-        // Percentage
-        Paint.FontMetrics metrics = textPaint.getFontMetrics();
-        float baseline = centerY - (metrics.ascent + metrics.descent) / 2f;
-        String text = text();
-        canvas.drawText(text, getPaddingLeft(), baseline, textPaint);
-
-        // Battery outline
-        float left = getPaddingLeft() + textPaint.measureText(text) + gap;
+        // Battery outline, at the left of the view
+        float left = getPaddingLeft();
         float top = centerY - bodyHeight / 2f;
         float half = stroke / 2f;
         rect.set(left + half, top + half, left + bodyWidth - half, top + bodyHeight - half);
