@@ -34,6 +34,7 @@ public class TrackpadContext implements TouchContext {
     private long lastMoveTime;
     private boolean isScrollTransitioning = false;
     private boolean longPressFired = false;
+    private int lastTapX, lastTapY;
 
     private final NvConnection conn;
     private final int actionIndex;
@@ -45,7 +46,11 @@ public class TrackpadContext implements TouchContext {
 
     private static final int TAP_MOVEMENT_THRESHOLD = 30;
     private static final int TAP_TIME_THRESHOLD = 230;
-    private static final int CLICK_RELEASE_DELAY = TAP_TIME_THRESHOLD;
+    // Moonbeam: double-tap-to-drag needs a quicker second tap (Artemis used 230 ms) that
+    // lands near the first, so tapping then moving the cursor doesn't start a drag
+    private static final int DOUBLE_TAP_WINDOW = 150;
+    private static final int DOUBLE_TAP_DISTANCE = 80;
+    private static final int CLICK_RELEASE_DELAY = DOUBLE_TAP_WINDOW;
     private static final int SCROLL_SPEED_FACTOR_X = 2;
     private static final int SCROLL_SPEED_FACTOR_Y = 3;
     private static final double ACCELERATION_THRESHOLD = 8.0;
@@ -232,8 +237,15 @@ public class TrackpadContext implements TouchContext {
             longPressFired = false;
             if (isClickPending) {
                 isClickPending = false;
-                isDblClickPending = true;
-                confirmedDrag = true;
+                if (Math.abs(eventX - lastTapX) <= DOUBLE_TAP_DISTANCE &&
+                        Math.abs(eventY - lastTapY) <= DOUBLE_TAP_DISTANCE) {
+                    isDblClickPending = true;
+                    confirmedDrag = true;
+                }
+                else {
+                    // Too far from the first tap: finish that click now, no drag
+                    conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_LEFT);
+                }
             }
 
             // Moonbeam: start the hold-to-right-click timer for a single fresh finger
@@ -316,6 +328,8 @@ public class TrackpadContext implements TouchContext {
         else if (isTap(eventTime)) {
             conn.sendMouseButtonDown(buttonIndex);
             isClickPending = true;
+            lastTapX = lastTouchX;
+            lastTapY = lastTouchY;
 
             handler.removeCallbacksAndMessages(null);
             handler.postDelayed(() -> {
