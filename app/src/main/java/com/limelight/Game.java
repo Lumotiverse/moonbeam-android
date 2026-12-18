@@ -77,7 +77,6 @@ import android.view.View.OnSystemUiVisibilityChangeListener;
 import android.view.View.OnTouchListener;
 import android.view.Window;
 import android.view.WindowManager;
-import android.window.OnBackInvokedDispatcher;
 import android.widget.FrameLayout;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.TextView;
@@ -271,14 +270,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         View backgroundTouchView = findViewById(R.id.backgroundTouchView);
         backgroundTouchView.setOnTouchListener(this);
 
-        // Moonbeam: floating buttons. Back during the stream does nothing (it would otherwise
-        // leave the stream); Minimize and Disconnect are in the options menu, and home minimizes.
+        // Moonbeam: floating buttons, battery and FPS. Back is handled in onKeyDown/onKeyUp/
+        // onKeyLongPress (this screen uses classic back key events, see the manifest, so a long
+        // press can be seen): a press does nothing, a long press asks to disconnect.
         moonbeam = new MoonbeamUi(this);
         moonbeam.initButtons();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { });
-        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Request unbuffered input event dispatching for all input classes we handle here.
@@ -1100,6 +1096,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     protected void onDestroy() {
         super.onDestroy();
 
+        if (moonbeam != null) {
+            moonbeam.release();
+        }
+
         if (controllerHandler != null) {
             controllerHandler.destroy();
         }
@@ -1385,7 +1385,32 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        return handleKeyDown(event) || super.onKeyDown(keyCode, event);
+        if (handleKeyDown(event)) {
+            return true;
+        }
+        if (isMoonbeamBackKey(event)) {
+            // Track it so a long press reaches onKeyLongPress
+            event.startTracking();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    /** Android's own back (nav bar, gesture or a phone's back key), not a mouse right-click. */
+    private boolean isMoonbeamBackKey(KeyEvent event) {
+        int source = event.getSource();
+        return moonbeam != null && event.getKeyCode() == KeyEvent.KEYCODE_BACK &&
+                source != InputDevice.SOURCE_MOUSE && source != InputDevice.SOURCE_MOUSE_RELATIVE;
+    }
+
+    @Override
+    public boolean onKeyLongPress(int keyCode, KeyEvent event) {
+        if (isMoonbeamBackKey(event)) {
+            // Moonbeam: long-press back asks to disconnect
+            moonbeam.confirmDisconnect();
+            return true;
+        }
+        return super.onKeyLongPress(keyCode, event);
     }
 
     @Override
@@ -1471,7 +1496,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        return handleKeyUp(event) || super.onKeyUp(keyCode, event);
+        if (handleKeyUp(event)) {
+            return true;
+        }
+        if (isMoonbeamBackKey(event)) {
+            // Moonbeam: a short back press does nothing during the stream
+            return true;
+        }
+        return super.onKeyUp(keyCode, event);
     }
 
     @Override
@@ -2391,6 +2423,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         applyMoonbeamTouchMode();
     }
 
+    /** Hides the navigation bar straight away (before a dialog that mustn't move). */
+    void hideMoonbeamNavigationNow() {
+        moonbeamNavShown = false;
+        hideSystemUi(0);
+    }
+
     /** Shows Android's navigation bar while the Moonbeam menu is open. */
     void setMoonbeamNavigationShown(boolean shown) {
         moonbeamNavShown = shown;
@@ -2418,8 +2456,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void onBackPressed() {
-        // Android 12 and older (13+ uses the OnBackInvokedCallback set in onCreate()).
-        // Moonbeam: back does nothing during the stream; open menus close themselves on back.
+        // Moonbeam: back key events are handled in onKeyDown/onKeyUp/onKeyLongPress; this is a
+        // fallback that does nothing during the stream. Open menus close themselves on back.
         if (moonbeam == null) {
             super.onBackPressed();
         }
