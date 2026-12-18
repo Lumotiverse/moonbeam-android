@@ -746,7 +746,7 @@ final class MoonbeamUi {
             TextView value = new TextView(context);
             value.setText(row.value);
             value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            value.setPadding(dp(6), dp(1), dp(6), dp(1));
+            value.setPadding(dp(10), dp(4), dp(10), dp(4));
             GradientDrawable outline = new GradientDrawable();
             outline.setCornerRadius(dp(6));
             outline.setStroke(dp(1), value.getCurrentTextColor());
