@@ -62,7 +62,7 @@
         android:paddingTop="2dp"
         android:paddingBottom="2dp"
         android:background="#80000000"
-        android:textColor="#FFFFFF"
+        android:textColor="#9E9E9E"
         android:textSize="12sp"
         android:elevation="9999dp"
         android:visibility="gone" />
