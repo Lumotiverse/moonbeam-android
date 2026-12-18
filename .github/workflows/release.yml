@@ -1,7 +1,8 @@
 name: Release
 
 # Builds a signed Moonbeam APK.
-# - Push a tag like v0.1.0 to build it and attach Moonbeam0.1.0.apk to a GitHub release.
+# - Push a tag like v0.1.0, or publish a release with a new tag like v0.1.0 on GitHub's website,
+#   to build it and attach Moonbeam0.1.0.apk to that GitHub release.
 # - Or run it by hand (Actions tab > Release > Run workflow) to get the APK as a
 #   downloadable build artifact without making a release.
 #
@@ -93,9 +94,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.apk \
-            --title "Moonbeam ${{ steps.version.outputs.version }}" \
-            --generate-notes
+          # A release made on GitHub's website (Releases > Draft a new release) creates the
+          # tag and the release together: attach the APK to it. Otherwise make the release.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.apk --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.apk \
+              --title "Moonbeam ${{ steps.version.outputs.version }}" \
+              --generate-notes
+          fi
 
       - name: Remove signing key
         if: always()
