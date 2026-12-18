@@ -35,10 +35,10 @@
     <string name="moonbeam_monitors_count">Monitor count: %1$d</string>
     <string name="moonbeam_monitors_main">Main display: %1$d</string>
     <string name="moonbeam_monitors_order">Swipe order: %1$s</string>
-    <string name="moonbeam_pick_main_monitor">Which number is the PC\'s main display? (shown as \"Monitor N\" when you swipe to it)</string>
-    <string name="moonbeam_order_first">Swipe order: which monitor comes first?</string>
-    <string name="moonbeam_order_next">Swipe order so far: %1$s. Which comes next?</string>
-    <string name="moonbeam_pick_monitor_count">How many monitors does the PC have?</string>
+    <string name="moonbeam_pick_main_monitor">Main display</string>
+    <string name="moonbeam_order_first">Swipe order</string>
+    <string name="moonbeam_order_next">Swipe order: %1$s → ?</string>
+    <string name="moonbeam_pick_monitor_count">Monitor count</string>
 
     <string name="moonbeam_settings_fps_on">FPS counter: On</string>
     <string name="moonbeam_settings_fps_off">FPS counter: Off</string>
@@ -46,7 +46,7 @@
     <string name="moonbeam_monitor_toast">Monitor %1$d</string>
     <string name="moonbeam_multitouch_unsupported">This host doesn\'t support multi-touch, using absolute touch</string>
 
-    <string name="moonbeam_disconnect_title">Disconnect and close the game?</string>
+    <string name="moonbeam_disconnect_title">Disconnect?</string>
     <string name="moonbeam_disconnect_message">This ends the stream and closes the running app on the PC. Use Minimize instead to keep it running.</string>
     <string name="moonbeam_disconnect_yes">Disconnect</string>
     <string name="moonbeam_cancel">Cancel</string>
