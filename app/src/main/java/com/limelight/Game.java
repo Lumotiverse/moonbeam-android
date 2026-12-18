@@ -436,6 +436,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 glPrefs.glRenderer,
                 this);
 
+        // Moonbeam: FPS counter (Settings menu)
+        decoderRenderer.setFpsCounterEnabled(moonbeam.isFpsCounterEnabled());
+
         // Don't stream HDR if the decoder can't support it
         if (willStreamHdr && !decoderRenderer.isHevcMain10Hdr10Supported() && !decoderRenderer.isAv1Main10Supported()) {
             willStreamHdr = false;
@@ -3139,6 +3142,18 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 performanceOverlayView.setText(text);
             }
         });
+    }
+
+    @Override
+    public void onFpsUpdate(final float renderedFps) {
+        runOnUiThread(() -> moonbeam.showFps(renderedFps));
+    }
+
+    /** Turns Moonbeam's FPS counter on or off mid-stream. */
+    void setMoonbeamFpsCounter(boolean enabled) {
+        if (decoderRenderer != null) {
+            decoderRenderer.setFpsCounterEnabled(enabled);
+        }
     }
 
     @Override

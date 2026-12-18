@@ -50,6 +50,23 @@
         android:preferKeepClear="true"
         android:visibility="gone" />
 
+    <!-- Moonbeam: FPS counter, bottom left. Game.java lines it up with the buttons' left edge. -->
+    <TextView
+        android:id="@+id/moonbeamFps"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginBottom="8dp"
+        android:paddingLeft="6dp"
+        android:paddingRight="6dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:background="#80000000"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:elevation="9999dp"
+        android:visibility="gone" />
+
     <!-- Moonbeam: floating menu button with the monitor switch and keyboard buttons locked below it.
          The whole column is dragged by the menu button; Game.java restores its saved position. -->
     <LinearLayout

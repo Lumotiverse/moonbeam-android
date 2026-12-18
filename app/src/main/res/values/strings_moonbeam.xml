@@ -33,6 +33,9 @@
     <string name="moonbeam_settings_monitor_count">Monitor count: %1$d</string>
     <string name="moonbeam_pick_monitor_count">How many monitors does the PC have?</string>
 
+    <string name="moonbeam_settings_fps_on">FPS counter: On</string>
+    <string name="moonbeam_settings_fps_off">FPS counter: Off</string>
+    <string name="moonbeam_fps">%1$d FPS</string>
     <string name="moonbeam_monitor_toast">Monitor %1$d</string>
     <string name="moonbeam_multitouch_unsupported">This host doesn\'t support multi-touch, using absolute touch</string>
 

@@ -35,6 +35,7 @@ final class MoonbeamUi {
     private static final String PREF_KEYBOARD_FULL = "moonbeam_keyboard_full";
     private static final String PREF_TRACKPAD_ORIGINAL = "moonbeam_trackpad_original";
     private static final String PREF_MULTI_TOUCH = "moonbeam_multi_touch";
+    private static final String PREF_FPS_COUNTER = "moonbeam_fps_counter";
     // Renamed when the default spot moved, so older saved spots reset once
     private static final String PREF_BUTTONS_X = "moonbeam_buttons_pos_x";
     private static final String PREF_BUTTONS_Y = "moonbeam_buttons_pos_y";
@@ -63,6 +64,7 @@ final class MoonbeamUi {
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private View buttons;
+    private android.widget.TextView fpsView;
     // The stream starts on the PC's main display; Sunshine numbers it F1 (monitor 1)
     private int currentMonitor = 1;
     private KeyBoardLayoutController fullKeyboard;
@@ -102,6 +104,10 @@ final class MoonbeamUi {
         return prefs.getBoolean(PREF_MULTI_TOUCH, false);
     }
 
+    boolean isFpsCounterEnabled() {
+        return prefs.getBoolean(PREF_FPS_COUNTER, false);
+    }
+
     private void putBoolean(String key, boolean value) {
         prefs.edit().putBoolean(key, value).apply();
     }
@@ -123,6 +129,10 @@ final class MoonbeamUi {
         menuButton.setOnTouchListener(this::onMenuButtonTouch);
         monitorButton.setOnTouchListener(this::onMonitorButtonTouch);
         keyboardButton.setOnClickListener(v -> toggleChosenKeyboard());
+
+        // FPS counter: bottom of the screen, lined up with the buttons' left edge.
+        // Shown once the first reading arrives.
+        fpsView = game.findViewById(R.id.moonbeamFps);
 
         // Place the buttons where they were last left, and keep them on screen when the
         // stream area changes size (rotation, multi-window).
@@ -161,10 +171,28 @@ final class MoonbeamUi {
             // First run: top left, one button-width in from the edge and a little down
             buttons.setX(Math.min(dp(BUTTON_DIAMETER_DP), maxButtonsX()));
             buttons.setY(Math.min(dp(24), maxButtonsY()));
+        }
+        else {
+            buttons.setX(Math.min(1f, fx) * maxButtonsX());
+            buttons.setY(Math.min(1f, fy) * maxButtonsY());
+        }
+        alignFpsView();
+    }
+
+    private void alignFpsView() {
+        if (fpsView != null && buttons != null) {
+            fpsView.setX(buttons.getX());
+        }
+    }
+
+    /** Called about once a second with the rendered frame rate while the counter is on. */
+    void showFps(float renderedFps) {
+        if (fpsView == null || !isFpsCounterEnabled() || buttons.getVisibility() != View.VISIBLE) {
             return;
         }
-        buttons.setX(Math.min(1f, fx) * maxButtonsX());
-        buttons.setY(Math.min(1f, fy) * maxButtonsY());
+        fpsView.setText(game.getString(R.string.moonbeam_fps, Math.round(renderedFps)));
+        alignFpsView();
+        fpsView.setVisibility(View.VISIBLE);
     }
 
     private void saveButtonPosition() {
@@ -199,6 +227,7 @@ final class MoonbeamUi {
                     float y = Math.max(0, Math.min(maxButtonsY(), event.getRawY() + dragOffsetY));
                     buttons.setX(x);
                     buttons.setY(y);
+                    alignFpsView();
                 }
                 return true;
 
@@ -414,6 +443,8 @@ final class MoonbeamUi {
                         game.getString(R.string.moonbeam_settings_trackpad, trackpad),
                         game.getString(R.string.moonbeam_settings_touchscreen, touch),
                         game.getString(R.string.moonbeam_settings_monitor_count, getMonitorCount()),
+                        game.getString(isFpsCounterEnabled() ?
+                                R.string.moonbeam_settings_fps_on : R.string.moonbeam_settings_fps_off),
                 },
                 new Action[]{
                         () -> runWithGameFocus(() ->
@@ -422,6 +453,15 @@ final class MoonbeamUi {
                         this::pickTrackpad,
                         this::pickTouchscreenMode,
                         this::pickMonitorCount,
+                        () -> {
+                            boolean enabled = !isFpsCounterEnabled();
+                            putBoolean(PREF_FPS_COUNTER, enabled);
+                            game.setMoonbeamFpsCounter(enabled);
+                            if (!enabled && fpsView != null) {
+                                fpsView.setVisibility(View.GONE);
+                            }
+                            showSettings();
+                        },
                 },
                 this::showMenu);
     }
@@ -535,6 +575,10 @@ final class MoonbeamUi {
     void setInPictureInPicture(boolean inPip) {
         if (buttons != null) {
             buttons.setVisibility(inPip ? View.GONE : View.VISIBLE);
+        }
+        if (fpsView != null && inPip) {
+            // Comes back with the next reading after PiP
+            fpsView.setVisibility(View.GONE);
         }
         if (inPip) {
             dismissDialog();
