@@ -105,8 +105,8 @@ android {
         targetSdk 36
 
         // Moonbeam version (forked from Moonlight 12.2)
-        versionName "0.1.8"
-        versionCode = 9
+        versionName "0.1.9"
+        versionCode = 10
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'

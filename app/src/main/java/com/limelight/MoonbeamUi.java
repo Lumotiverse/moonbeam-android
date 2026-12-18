@@ -29,7 +29,9 @@ import android.view.VelocityTracker;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -82,6 +84,9 @@ final class MoonbeamUi {
     private static final int OLD_BUTTON_DIAMETER_DP = 40;
     private static final int OLD_COLUMN_HEIGHT_DP = 160;
     private static final int DRAG_THRESHOLD_DP = 10;
+    // Holding the menu button this long unlocks the buttons for moving, or locks them again
+    private static final int HOLD_TO_UNLOCK_MS = 500;
+    private static final float UNLOCKED_ALPHA = 0.5f;
     // A short swipe, or a quick flick, switches monitor; short enough to work near the screen edge
     private static final int SWIPE_THRESHOLD_DP = 24;
     private static final int FLICK_MIN_DISTANCE_DP = 10;
@@ -111,6 +116,11 @@ final class MoonbeamUi {
     // Floating button drag state
     private float dragStartRawX, dragStartRawY, dragOffsetX, dragOffsetY;
     private boolean dragging;
+    private boolean buttonsUnlocked = false; // locked at the start of every stream
+    private boolean holdFired;
+    private boolean movedWhileLocked;
+    private View holdView;
+    private final Runnable holdRunnable = this::toggleButtonsLock;
 
     // Monitor button swipe state
     private float swipeStartRawX, swipeStartRawY;
@@ -264,6 +274,7 @@ final class MoonbeamUi {
         if (intent == null || batteryView == null) {
             return;
         }
+        batteryView.setCharging(intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0);
         int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
         int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
         if (level >= 0 && scale > 0) {
@@ -316,7 +327,6 @@ final class MoonbeamUi {
             buttons.setX(newX);
             buttons.setY(newY);
             saveButtonPosition();
-            alignFpsView();
             return;
         }
         if (fx < 0 || fy < 0) {
@@ -333,13 +343,6 @@ final class MoonbeamUi {
                 saveButtonPosition();
             }
         }
-        alignFpsView();
-    }
-
-    private void alignFpsView() {
-        if (fpsView != null && buttons != null) {
-            fpsView.setX(buttons.getX());
-        }
     }
 
     /** Called about once a second with the rendered frame rate while the counter is on. */
@@ -348,7 +351,6 @@ final class MoonbeamUi {
             return;
         }
         fpsView.setText(game.getString(R.string.moonbeam_fps, Math.round(renderedFps)));
-        alignFpsView();
         fpsView.setVisibility(View.VISIBLE);
     }
 
@@ -363,6 +365,10 @@ final class MoonbeamUi {
                 .apply();
     }
 
+    /**
+     * Tap: options menu. Hold: unlock the buttons so a drag moves them (they turn
+     * half-transparent); hold again to lock them. They start locked every stream.
+     */
     private boolean onMenuButtonTouch(View view, MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -371,14 +377,26 @@ final class MoonbeamUi {
                 dragOffsetX = buttons.getX() - event.getRawX();
                 dragOffsetY = buttons.getY() - event.getRawY();
                 dragging = false;
+                holdFired = false;
+                movedWhileLocked = false;
+                holdView = view;
+                handler.postDelayed(holdRunnable, HOLD_TO_UNLOCK_MS);
                 view.setPressed(true);
                 return true;
 
-            case MotionEvent.ACTION_MOVE:
-                if (!dragging && (Math.abs(event.getRawX() - dragStartRawX) > dp(DRAG_THRESHOLD_DP) ||
-                        Math.abs(event.getRawY() - dragStartRawY) > dp(DRAG_THRESHOLD_DP))) {
-                    dragging = true;
+            case MotionEvent.ACTION_MOVE: {
+                boolean moved = Math.abs(event.getRawX() - dragStartRawX) > dp(DRAG_THRESHOLD_DP) ||
+                        Math.abs(event.getRawY() - dragStartRawY) > dp(DRAG_THRESHOLD_DP);
+                if (moved && !holdFired) {
+                    // Moving the finger isn't a hold
+                    handler.removeCallbacks(holdRunnable);
                     view.setPressed(false);
+                    if (buttonsUnlocked) {
+                        dragging = true;
+                    }
+                    else {
+                        movedWhileLocked = true;
+                    }
                 }
                 if (dragging) {
                     // The other buttons are in the same column, so they move too
@@ -386,22 +404,24 @@ final class MoonbeamUi {
                     float y = Math.max(0, Math.min(maxButtonsY(), event.getRawY() + dragOffsetY));
                     buttons.setX(x);
                     buttons.setY(y);
-                    alignFpsView();
                 }
                 return true;
+            }
 
             case MotionEvent.ACTION_UP:
+                handler.removeCallbacks(holdRunnable);
                 view.setPressed(false);
                 if (dragging) {
                     saveButtonPosition();
                 }
-                else {
+                else if (!holdFired && !movedWhileLocked) {
                     showMenu();
                 }
                 dragging = false;
                 return true;
 
             case MotionEvent.ACTION_CANCEL:
+                handler.removeCallbacks(holdRunnable);
                 view.setPressed(false);
                 if (dragging) {
                     saveButtonPosition();
@@ -412,6 +432,18 @@ final class MoonbeamUi {
             default:
                 return false;
         }
+    }
+
+    private void toggleButtonsLock() {
+        holdFired = true;
+        buttonsUnlocked = !buttonsUnlocked;
+        buttons.setAlpha(buttonsUnlocked ? UNLOCKED_ALPHA : 1f);
+        if (holdView != null) {
+            holdView.setPressed(false);
+            holdView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        }
+        showToast(game.getString(buttonsUnlocked ?
+                R.string.moonbeam_buttons_unlocked : R.string.moonbeam_buttons_locked));
     }
 
     private boolean onMonitorButtonTouch(View view, MotionEvent event) {
@@ -629,24 +661,120 @@ final class MoonbeamUi {
         }
     }
 
-    void showMenu() {
-        Action[] actions = {
-                this::showSettings,
-                game::finish, // Moonlight's usual back behaviour: stream stops, game keeps running
-                this::confirmDisconnect,
+    /** One menu row: optional icon, label, optional outlined value, and what tapping it does. */
+    private static final class Row {
+        final int icon;
+        final String label;
+        final String value;
+        final Action action;
+
+        Row(int icon, String label, String value, Action action) {
+            this.icon = icon;
+            this.label = label;
+            this.value = value;
+            this.action = action;
+        }
+    }
+
+    /**
+     * A list of rows. Icons are part of the row (tapping anywhere on the row selects it). A
+     * value is drawn with a small outline to show it can be tapped to change.
+     */
+    private void showRows(String title, View customTitle, Row[] rows, Action onBack) {
+        BaseAdapter adapter = new BaseAdapter() {
+            @Override
+            public int getCount() {
+                return rows.length;
+            }
+
+            @Override
+            public Object getItem(int position) {
+                return rows[position];
+            }
+
+            @Override
+            public long getItemId(int position) {
+                return position;
+            }
+
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                return buildRow(parent, rows[position]);
+            }
         };
-        showDialog(new AlertDialog.Builder(game)
-                .setCustomTitle(buildOptionsTitle())
-                .setItems(new String[]{
-                        game.getString(R.string.moonbeam_menu_settings),
-                        game.getString(R.string.moonbeam_menu_minimize),
-                        game.getString(R.string.moonbeam_menu_disconnect),
-                }, (d, which) -> {
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(game)
+                .setAdapter(adapter, (d, which) -> {
+                    // Mark this dialog as finished before running, so an action that
+                    // opens another dialog keeps the navigation bar up
                     currentDialog = null;
-                    actions[which].run();
-                }), () -> {
-                    // Back just closes the options menu; Disconnect and Minimize are menu items
+                    rows[which].action.run();
                 });
+        if (customTitle != null) {
+            builder.setCustomTitle(customTitle);
+        }
+        else {
+            builder.setTitle(header(title));
+        }
+        showDialog(builder, onBack);
+    }
+
+    private View buildRow(ViewGroup parent, Row row) {
+        android.content.Context context = parent.getContext();
+        LinearLayout layout = new LinearLayout(context);
+        layout.setOrientation(LinearLayout.HORIZONTAL);
+        layout.setGravity(Gravity.CENTER_VERTICAL);
+        layout.setMinimumHeight(dp(48));
+        layout.setPadding(dp(24), 0, dp(24), 0);
+
+        TextView label = new TextView(context);
+        label.setText(row.label);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        int textColor = label.getCurrentTextColor();
+
+        if (row.icon != 0) {
+            ImageView icon = new ImageView(context);
+            icon.setImageResource(row.icon);
+            icon.setColorFilter(textColor);
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(22), dp(22));
+            iconParams.rightMargin = dp(16);
+            layout.addView(icon, iconParams);
+        }
+        layout.addView(label);
+
+        if (row.value != null) {
+            TextView value = new TextView(context);
+            value.setText(row.value);
+            value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            value.setPadding(dp(6), dp(1), dp(6), dp(1));
+            GradientDrawable outline = new GradientDrawable();
+            outline.setCornerRadius(dp(6));
+            outline.setStroke(dp(1), value.getCurrentTextColor());
+            value.setBackground(outline);
+            LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            valueParams.leftMargin = dp(8);
+            layout.addView(value, valueParams);
+        }
+        return layout;
+    }
+
+    void showMenu() {
+        showRows(null, buildOptionsTitle(), new Row[]{
+                new Row(R.drawable.ic_moonbeam_settings,
+                        game.getString(R.string.moonbeam_menu_settings), null, this::showSettings),
+                new Row(R.drawable.ic_moonbeam_task_manager,
+                        game.getString(R.string.moonbeam_settings_task_manager), null,
+                        () -> runWithGameFocus(() ->
+                                game.sendKeyCombo(new short[]{VK_LCONTROL, VK_LSHIFT, VK_ESCAPE}))),
+                new Row(R.drawable.ic_moonbeam_minimize,
+                        game.getString(R.string.moonbeam_menu_minimize), null,
+                        game::finish), // Moonlight's usual back behaviour: stream stops, game keeps running
+                new Row(R.drawable.ic_moonbeam_close,
+                        game.getString(R.string.moonbeam_menu_disconnect), null, this::confirmDisconnect),
+        }, () -> {
+            // Back just closes the options menu; Disconnect and Minimize are menu items
+        });
     }
 
     /**
@@ -724,23 +852,14 @@ final class MoonbeamUi {
         String touch = game.getString(isMultiTouch() ?
                 R.string.moonbeam_touch_multi : R.string.moonbeam_touch_absolute);
 
-        showList(game.getString(R.string.moonbeam_settings_title),
-                new String[]{
-                        game.getString(R.string.moonbeam_settings_task_manager),
-                        game.getString(R.string.moonbeam_menu_monitors),
-                        game.getString(R.string.moonbeam_settings_keyboard_type, keyboard),
-                        game.getString(R.string.moonbeam_settings_trackpad, trackpad),
-                        game.getString(R.string.moonbeam_settings_touchscreen, touch),
-                        game.getString(isFpsCounterEnabled() ?
-                                R.string.moonbeam_settings_fps_on : R.string.moonbeam_settings_fps_off),
-                },
-                new Action[]{
-                        () -> runWithGameFocus(() ->
-                                game.sendKeyCombo(new short[]{VK_LCONTROL, VK_LSHIFT, VK_ESCAPE})),
-                        this::showMonitors,
-                        this::pickKeyboardType,
-                        this::pickTrackpad,
-                        this::pickTouchscreenMode,
+        showRows(game.getString(R.string.moonbeam_settings_title), null, new Row[]{
+                new Row(0, game.getString(R.string.moonbeam_label_monitors),
+                        game.getString(R.string.moonbeam_value_setup), this::showMonitors),
+                new Row(0, game.getString(R.string.moonbeam_label_keyboard), keyboard, this::pickKeyboardType),
+                new Row(0, game.getString(R.string.moonbeam_label_trackpad), trackpad, this::pickTrackpad),
+                new Row(0, game.getString(R.string.moonbeam_label_touch), touch, this::pickTouchscreenMode),
+                new Row(0, game.getString(R.string.moonbeam_label_fps),
+                        game.getString(isFpsCounterEnabled() ? R.string.moonbeam_value_on : R.string.moonbeam_value_off),
                         () -> {
                             boolean enabled = !isFpsCounterEnabled();
                             putBoolean(PREF_FPS_COUNTER, enabled);
@@ -749,9 +868,8 @@ final class MoonbeamUi {
                                 fpsView.setVisibility(View.GONE);
                             }
                             showSettings();
-                        },
-                },
-                this::showMenu);
+                        }),
+        }, this::showMenu);
     }
 
     private void pickKeyboardType() {

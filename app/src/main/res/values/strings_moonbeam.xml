@@ -4,22 +4,28 @@
     <string name="virtual_keyboard_hide">Hide\nKBD</string>
 
     <string name="moonbeam_menu_title">OPTIONS</string>
-    <string name="moonbeam_menu_monitors">Monitors…</string>
     <string name="moonbeam_mode_mouse">Mouse</string>
     <string name="moonbeam_mode_touch">Touch</string>
-    <string name="moonbeam_menu_settings">Settings…</string>
+    <string name="moonbeam_menu_settings">Settings</string>
     <string name="moonbeam_menu_minimize">Minimize</string>
     <string name="moonbeam_menu_disconnect">Disconnect</string>
 
     <string name="moonbeam_settings_title">Settings</string>
     <string name="moonbeam_settings_task_manager">Open Task Manager</string>
-    <string name="moonbeam_settings_keyboard_type">Keyboard: %1$s</string>
+    <string name="moonbeam_label_monitors">Monitors:</string>
+    <string name="moonbeam_label_keyboard">Keyboard:</string>
+    <string name="moonbeam_label_trackpad">Trackpad:</string>
+    <string name="moonbeam_label_touch">Touch:</string>
+    <string name="moonbeam_label_fps">FPS counter:</string>
+    <string name="moonbeam_value_setup">Setup</string>
+    <string name="moonbeam_value_on">On</string>
+    <string name="moonbeam_value_off">Off</string>
+    <string name="moonbeam_buttons_unlocked">Buttons unlocked: drag to move, hold to lock</string>
+    <string name="moonbeam_buttons_locked">Buttons locked</string>
     <string name="moonbeam_keyboard_full">Full PC keyboard</string>
     <string name="moonbeam_keyboard_soft">Soft keyboard</string>
-    <string name="moonbeam_settings_trackpad">Trackpad: %1$s</string>
     <string name="moonbeam_trackpad_natural">Natural</string>
     <string name="moonbeam_trackpad_original">Original Moonlight</string>
-    <string name="moonbeam_settings_touchscreen">Touch: %1$s</string>
     <string name="moonbeam_touch_absolute">Absolute touch</string>
     <string name="moonbeam_touch_multi">Multi-touch</string>
     <string name="moonbeam_choose_keyboard_type">Keyboard</string>
@@ -39,9 +45,6 @@
     <string name="moonbeam_order_first">Swipe order</string>
     <string name="moonbeam_order_next">Swipe order: %1$s → ?</string>
     <string name="moonbeam_pick_monitor_count">Monitor count</string>
-
-    <string name="moonbeam_settings_fps_on">FPS counter: On</string>
-    <string name="moonbeam_settings_fps_off">FPS counter: Off</string>
     <string name="moonbeam_fps">%1$d</string>
     <string name="moonbeam_monitor_toast">Monitor %1$d</string>
     <string name="moonbeam_multitouch_unsupported">This host doesn\'t support multi-touch, using absolute touch</string>

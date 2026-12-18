@@ -9,7 +9,8 @@ Every important action is one or two taps.
 
 ## What's different from Moonlight
 
-* **Floating menu button**: always shown, starts top left, and you can drag it anywhere. It remembers where you put it.
+* **Floating menu button**: always shown, starts top left. The buttons are locked in place: hold the menu button to unlock
+  them and drag to move (they turn see-through), hold again to lock. It remembers where you put them.
   Tapping it opens the menu and shows Android's navigation bar.
 * **Monitor switch button**: sits under the menu button. Swipe or flick right on it for the next monitor, or left for the previous one.
   It wraps round (1 → 2 → 3 → 1). It sends Sunshine's Ctrl+Alt+Shift+F1–F12 shortcuts.
@@ -17,13 +18,13 @@ Every important action is one or two taps.
   Sunshine numbers monitors the way Windows does, which may not match where they sit, so set the order to match your desk
   (e.g. 1 → 3 → 2). The "Monitor N" note after each swipe shows Sunshine's number for that screen.
 * **Keyboard button**: below the monitor button, shows or hides the keyboard picked in Settings.
-* **Options menu**: Mouse | Touch buttons, Settings (Task Manager, Monitors: count, main display and swipe order,
-  keyboard, trackpad, touch, FPS counter), Minimize and Disconnect. Back in a submenu goes up a level.
+* **Options menu**: Mouse | Touch buttons, Settings (Monitors: count, main display and swipe order; keyboard, trackpad,
+  touch, FPS counter), Open Task Manager, Minimize and Disconnect. Back in a submenu goes up a level.
 * **Mouse modes, switchable mid-stream**: a natural laptop-style trackpad from Artemis (tap to click, double-tap to drag,
   two-finger tap or hold to right-click), Moonlight's original trackpad, or touchscreen mode (absolute touch, or real
   multi-touch). A four-finger tap middle-clicks in every mode except multi-touch.
-* **FPS counter**: optional, at the bottom left, turned on in the in-stream Settings menu.
-* **Battery**: a small icon in the top-right corner showing the phone's battery level, red below 20%.
+* **FPS counter**: optional, fixed at the bottom left, turned on in the in-stream Settings menu.
+* **Battery**: a small icon in the top-right corner showing the phone's battery level, red below 20%, with a lightning bolt while charging.
 * **Full PC keyboard** from Artemis, or Moonlight's own soft keyboard. A three-finger tap opens whichever one you choose.
 * **Back** closes the options menu (or goes up from a submenu) and does nothing during the stream; **long-press back** asks to disconnect. **Home** minimizes: the stream stops and the game keeps running. Minimize and Disconnect (which also closes the game on the PC, after a confirm) are in the options menu.
 

@@ -3,6 +3,7 @@ package com.limelight;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.util.TypedValue;
@@ -23,6 +24,9 @@ public class MoonbeamBatteryView extends View {
     private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
+    private final Paint boltEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path bolt = new Path();
+    private boolean charging;
 
     private final float bodyWidth, bodyHeight, nubWidth, nubHeight, gap, stroke, corner;
     private int level = -1;
@@ -46,6 +50,11 @@ public class MoonbeamBatteryView extends View {
         linePaint.setStyle(Paint.Style.STROKE);
         linePaint.setStrokeWidth(stroke);
         fillPaint.setStyle(Paint.Style.FILL);
+        // Dark edge so the bolt shows over the fill and over a light stream
+        boltEdgePaint.setStyle(Paint.Style.STROKE);
+        boltEdgePaint.setStrokeWidth(dp(1));
+        boltEdgePaint.setStrokeJoin(Paint.Join.ROUND);
+        boltEdgePaint.setColor(0xCC000000);
         setColor(NORMAL_COLOR);
     }
 
@@ -57,6 +66,14 @@ public class MoonbeamBatteryView extends View {
         textPaint.setColor(color);
         linePaint.setColor(color);
         fillPaint.setColor(color);
+    }
+
+    /** Shows a lightning bolt over the battery while it's charging. */
+    public void setCharging(boolean charging) {
+        if (charging != this.charging) {
+            this.charging = charging;
+            invalidate();
+        }
     }
 
     /** Battery percentage, 0 to 100. */
@@ -107,6 +124,22 @@ public class MoonbeamBatteryView extends View {
         if (fillWidth > 0) {
             rect.set(left + inset, top + inset, left + inset + fillWidth, top + bodyHeight - inset);
             canvas.drawRect(rect, fillPaint);
+        }
+
+        if (charging) {
+            // Lightning bolt like a Z tipped on its side and stretched, a little taller
+            // than the battery so it stands out
+            float w = bodyWidth, h = bodyHeight;
+            bolt.reset();
+            bolt.moveTo(left + 0.64f * w, top - 0.22f * h);
+            bolt.lineTo(left + 0.28f * w, top + 0.58f * h);
+            bolt.lineTo(left + 0.50f * w, top + 0.58f * h);
+            bolt.lineTo(left + 0.36f * w, top + 1.22f * h);
+            bolt.lineTo(left + 0.74f * w, top + 0.40f * h);
+            bolt.lineTo(left + 0.52f * w, top + 0.40f * h);
+            bolt.close();
+            canvas.drawPath(bolt, fillPaint);
+            canvas.drawPath(bolt, boltEdgePaint);
         }
     }
 }
