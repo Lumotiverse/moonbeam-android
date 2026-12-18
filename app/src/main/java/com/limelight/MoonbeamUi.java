@@ -919,18 +919,15 @@ final class MoonbeamUi {
     }
 
     private void showMonitors() {
-        showList(game.getString(R.string.moonbeam_monitors_title),
-                new String[]{
-                        game.getString(R.string.moonbeam_monitors_count, getMonitorCount()),
-                        game.getString(R.string.moonbeam_monitors_main, getMainMonitor()),
-                        game.getString(R.string.moonbeam_monitors_order, orderText(getMonitorOrder(), getMonitorCount())),
-                },
-                new Action[]{
-                        this::pickMonitorCount,
-                        this::pickMainMonitor,
-                        () -> pickMonitorOrder(new int[getMonitorCount()], 0),
-                },
-                this::showSettings);
+        showRows(game.getString(R.string.moonbeam_monitors_title), null, new Row[]{
+                new Row(0, game.getString(R.string.moonbeam_monitors_count),
+                        String.valueOf(getMonitorCount()), this::pickMonitorCount),
+                new Row(0, game.getString(R.string.moonbeam_monitors_main),
+                        String.valueOf(getMainMonitor()), this::pickMainMonitor),
+                new Row(0, game.getString(R.string.moonbeam_monitors_order),
+                        orderText(getMonitorOrder(), getMonitorCount()),
+                        () -> pickMonitorOrder(new int[getMonitorCount()], 0)),
+        }, this::showSettings);
     }
 
     private CharSequence[] numberOptions(int max) {

@@ -38,9 +38,9 @@
     <string name="moonbeam_touch_absolute_desc">Tap clicks where you touch</string>
     <string name="moonbeam_touch_multi_desc">Real touch for Windows: pinch and gestures work, some games ignore it</string>
     <string name="moonbeam_monitors_title">Monitors</string>
-    <string name="moonbeam_monitors_count">Monitor count: %1$d</string>
-    <string name="moonbeam_monitors_main">Main display: %1$d</string>
-    <string name="moonbeam_monitors_order">Swipe order: %1$s</string>
+    <string name="moonbeam_monitors_count">Monitor count:</string>
+    <string name="moonbeam_monitors_main">Main display:</string>
+    <string name="moonbeam_monitors_order">Swipe order:</string>
     <string name="moonbeam_pick_main_monitor">Main display</string>
     <string name="moonbeam_order_first">Swipe order</string>
     <string name="moonbeam_order_next">Swipe order: %1$s → ?</string>
