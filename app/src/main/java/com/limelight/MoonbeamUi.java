@@ -7,6 +7,10 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.preference.PreferenceManager;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -18,8 +22,8 @@ import android.widget.Toast;
 import com.limelight.binding.input.virtual_controller.keyboard.KeyBoardLayoutController;
 
 /**
- * Moonbeam's in-stream controls: the floating menu button, the monitor switch
- * button below it, the menu and its Settings submenu, and the full keyboard.
+ * Moonbeam's in-stream controls: the floating menu button, the monitor switch and
+ * keyboard buttons below it, the menu with its Settings submenu, and the full keyboard.
  *
  * Kept out of Game.java so that Moonlight's own code changes as little as possible.
  * The floating button, menu and keyboard are adapted from Artemis
@@ -28,12 +32,12 @@ import com.limelight.binding.input.virtual_controller.keyboard.KeyBoardLayoutCon
 final class MoonbeamUi {
     // Settings (stored in the app's default SharedPreferences alongside Moonlight's)
     private static final String PREF_MONITOR_COUNT = "moonbeam_monitor_count";
-    private static final String PREF_MAIN_MONITOR = "moonbeam_main_monitor";
     private static final String PREF_KEYBOARD_FULL = "moonbeam_keyboard_full";
     private static final String PREF_TRACKPAD_ORIGINAL = "moonbeam_trackpad_original";
     private static final String PREF_MULTI_TOUCH = "moonbeam_multi_touch";
-    private static final String PREF_BUTTONS_X = "moonbeam_buttons_x";
-    private static final String PREF_BUTTONS_Y = "moonbeam_buttons_y";
+    // Renamed when the default spot moved, so older saved spots reset once
+    private static final String PREF_BUTTONS_X = "moonbeam_buttons_pos_x";
+    private static final String PREF_BUTTONS_Y = "moonbeam_buttons_pos_y";
     // Mouse vs touch is Moonlight's own "touchscreen as trackpad" setting, so both stay in step
     static final String PREF_MOUSE_MODE = "checkbox_touchscreen_trackpad";
 
@@ -47,18 +51,20 @@ final class MoonbeamUi {
     private static final short VK_ESCAPE = 0x1B;
     private static final short VK_F1 = 0x70;
 
+    private static final int BUTTON_DIAMETER_DP = 40;
     private static final int DRAG_THRESHOLD_DP = 10;
     private static final int SWIPE_THRESHOLD_DP = 45;
     private static final long FOCUS_RETRY_MS = 10;
     private static final int FOCUS_MAX_TRIES = 200; // 2 seconds
+    private static final int DESCRIPTION_COLOR = 0xFF9E9E9E;
 
     private final Game game;
     private final SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private View buttons;
-    private int currentMonitor;
-    private boolean monitorSwitchedThisSession;
+    // The stream starts on the PC's main display; Sunshine numbers it F1 (monitor 1)
+    private int currentMonitor = 1;
     private KeyBoardLayoutController fullKeyboard;
     private AlertDialog currentDialog;
     private Toast currentToast;
@@ -73,7 +79,6 @@ final class MoonbeamUi {
     MoonbeamUi(Game game) {
         this.game = game;
         this.prefs = PreferenceManager.getDefaultSharedPreferences(game);
-        this.currentMonitor = getMainMonitor();
     }
 
     // ---------------------------------------------------------------------------------------
@@ -83,11 +88,6 @@ final class MoonbeamUi {
     int getMonitorCount() {
         int count = prefs.getInt(PREF_MONITOR_COUNT, DEFAULT_MONITOR_COUNT);
         return Math.max(1, Math.min(MAX_MONITOR_COUNT, count));
-    }
-
-    int getMainMonitor() {
-        int main = prefs.getInt(PREF_MAIN_MONITOR, 1);
-        return Math.max(1, Math.min(getMonitorCount(), main));
     }
 
     boolean isFullKeyboard() {
@@ -115,12 +115,14 @@ final class MoonbeamUi {
         buttons = game.findViewById(R.id.moonbeamButtons);
         View menuButton = game.findViewById(R.id.floatingMenuButton);
         View monitorButton = game.findViewById(R.id.monitorSwitchButton);
-        if (buttons == null || menuButton == null || monitorButton == null) {
+        View keyboardButton = game.findViewById(R.id.keyboardToggleButton);
+        if (buttons == null || menuButton == null || monitorButton == null || keyboardButton == null) {
             return;
         }
 
         menuButton.setOnTouchListener(this::onMenuButtonTouch);
         monitorButton.setOnTouchListener(this::onMonitorButtonTouch);
+        keyboardButton.setOnClickListener(v -> toggleChosenKeyboard());
 
         // Place the buttons where they were last left, and keep them on screen when the
         // stream area changes size (rotation, multi-window).
@@ -156,8 +158,8 @@ final class MoonbeamUi {
         float fx = prefs.getFloat(PREF_BUTTONS_X, -1f);
         float fy = prefs.getFloat(PREF_BUTTONS_Y, -1f);
         if (fx < 0 || fy < 0) {
-            // First run: top left, a little down from the edge
-            buttons.setX(0);
+            // First run: top left, one button-width in from the edge and a little down
+            buttons.setX(Math.min(dp(BUTTON_DIAMETER_DP), maxButtonsX()));
             buttons.setY(Math.min(dp(24), maxButtonsY()));
             return;
         }
@@ -192,7 +194,7 @@ final class MoonbeamUi {
                     view.setPressed(false);
                 }
                 if (dragging) {
-                    // The monitor button is in the same column, so it moves too
+                    // The other buttons are in the same column, so they move too
                     float x = Math.max(0, Math.min(maxButtonsX(), event.getRawX() + dragOffsetX));
                     float y = Math.max(0, Math.min(maxButtonsY(), event.getRawY() + dragOffsetY));
                     buttons.setX(x);
@@ -266,11 +268,10 @@ final class MoonbeamUi {
     private void switchMonitor(int direction) {
         int count = getMonitorCount();
         if (currentMonitor < 1 || currentMonitor > count) {
-            currentMonitor = getMainMonitor();
+            currentMonitor = 1;
         }
         // Wraps round: 1 -> 2 -> 3 -> 1 and 3 -> 2 -> 1 -> 3
         currentMonitor = ((currentMonitor - 1 + direction) % count + count) % count + 1;
-        monitorSwitchedThisSession = true;
 
         game.sendKeyCombo(new short[]{VK_LCONTROL, VK_LMENU, VK_LSHIFT, (short) (VK_F1 + currentMonitor - 1)});
         showToast(game.getString(R.string.moonbeam_monitor_toast, currentMonitor));
@@ -285,34 +286,32 @@ final class MoonbeamUi {
     }
 
     // ---------------------------------------------------------------------------------------
-    // Menu
+    // Menus
     // ---------------------------------------------------------------------------------------
 
     private interface Action {
         void run();
     }
 
-    private void showList(String title, String[] labels, Action[] actions) {
+    private interface Choice {
+        void onChosen(int index);
+    }
+
+    /**
+     * Shows a Moonbeam dialog. Android's back button runs onBack: in a submenu that
+     * goes up a level; in the main menu it asks to disconnect.
+     */
+    private void showDialog(AlertDialog.Builder builder, Action onBack) {
         dismissDialog();
         game.setMoonbeamNavigationShown(true);
 
-        AlertDialog dialog = new AlertDialog.Builder(game)
-                .setTitle(title)
-                .setItems(labels, (d, which) -> {
-                    // Mark this dialog as finished before running, so an action that
-                    // opens another dialog keeps the navigation bar up
-                    currentDialog = null;
-                    actions[which].run();
-                })
-                .create();
-
-        // Back in the menu closes it and asks to disconnect, like back during the stream
+        AlertDialog dialog = builder.create();
         dialog.setOnKeyListener((d, keyCode, event) -> {
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
                     currentDialog = null;
                     d.dismiss();
-                    confirmDisconnect();
+                    onBack.run();
                 }
                 return true;
             }
@@ -322,6 +321,41 @@ final class MoonbeamUi {
 
         currentDialog = dialog;
         dialog.show();
+    }
+
+    /** A plain list of actions. */
+    private void showList(String title, String[] labels, Action[] actions, Action onBack) {
+        showDialog(new AlertDialog.Builder(game)
+                .setTitle(title)
+                .setItems(labels, (d, which) -> {
+                    // Mark this dialog as finished before running, so an action that
+                    // opens another dialog keeps the navigation bar up
+                    currentDialog = null;
+                    actions[which].run();
+                }), onBack);
+    }
+
+    /** A list of options with the current one selected. Picking one applies it and goes back. */
+    private void showChoice(String title, CharSequence[] options, int selected, Choice choice, Action back) {
+        showDialog(new AlertDialog.Builder(game)
+                .setTitle(title)
+                .setSingleChoiceItems(options, selected, (d, which) -> {
+                    currentDialog = null;
+                    d.dismiss();
+                    choice.onChosen(which);
+                    back.run();
+                }), back);
+    }
+
+    /** An option name with a short, smaller grey description on the line below. */
+    private CharSequence option(int nameRes, int descriptionRes) {
+        SpannableStringBuilder text = new SpannableStringBuilder(game.getString(nameRes));
+        text.append('\n');
+        int start = text.length();
+        text.append(game.getString(descriptionRes));
+        text.setSpan(new RelativeSizeSpan(0.8f), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new ForegroundColorSpan(DESCRIPTION_COLOR), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return text;
     }
 
     private void onDialogDismissed(DialogInterface dialog) {
@@ -344,29 +378,25 @@ final class MoonbeamUi {
         }
     }
 
-    boolean isMenuOpen() {
-        return currentDialog != null && currentDialog.isShowing();
-    }
-
     void showMenu() {
-        String mode = game.getString(game.isMoonbeamMouseMode() ?
-                R.string.moonbeam_mode_mouse : R.string.moonbeam_mode_touch);
+        // The item names the mode it switches to
+        int switchTo = game.isMoonbeamMouseMode() ?
+                R.string.moonbeam_menu_touch_mode : R.string.moonbeam_menu_mouse_mode;
 
         showList(game.getString(R.string.moonbeam_menu_title),
                 new String[]{
-                        game.getString(R.string.moonbeam_menu_keyboard),
-                        game.getString(R.string.moonbeam_menu_mouse_touch, mode),
+                        game.getString(switchTo),
                         game.getString(R.string.moonbeam_menu_settings),
                         game.getString(R.string.moonbeam_menu_minimize),
                         game.getString(R.string.moonbeam_menu_disconnect),
                 },
                 new Action[]{
-                        () -> runWithGameFocus(this::toggleChosenKeyboard),
                         this::toggleMouseTouch,
                         this::showSettings,
                         game::finish, // Moonlight's usual back behaviour: stream stops, game keeps running
                         this::confirmDisconnect,
-                });
+                },
+                this::confirmDisconnect);
     }
 
     private void showSettings() {
@@ -384,80 +414,85 @@ final class MoonbeamUi {
                         game.getString(R.string.moonbeam_settings_trackpad, trackpad),
                         game.getString(R.string.moonbeam_settings_touchscreen, touch),
                         game.getString(R.string.moonbeam_settings_monitor_count, getMonitorCount()),
-                        game.getString(R.string.moonbeam_settings_main_monitor, getMainMonitor()),
                 },
                 new Action[]{
                         () -> runWithGameFocus(() ->
                                 game.sendKeyCombo(new short[]{VK_LCONTROL, VK_LSHIFT, VK_ESCAPE})),
-                        () -> {
-                            // Hide whichever keyboard is showing before switching type
-                            if (fullKeyboard != null && fullKeyboard.isKeyboardVisible()) {
-                                fullKeyboard.hide();
-                            }
-                            putBoolean(PREF_KEYBOARD_FULL, !isFullKeyboard());
-                            showSettings();
-                        },
-                        () -> {
-                            putBoolean(PREF_TRACKPAD_ORIGINAL, !isTrackpadOriginal());
-                            game.applyMoonbeamTouchMode();
-                            showSettings();
-                        },
-                        () -> {
-                            putBoolean(PREF_MULTI_TOUCH, !isMultiTouch());
-                            game.applyMoonbeamTouchMode();
-                            showSettings();
-                        },
+                        this::pickKeyboardType,
+                        this::pickTrackpad,
+                        this::pickTouchscreenMode,
                         this::pickMonitorCount,
-                        this::pickMainMonitor,
-                });
+                },
+                this::showMenu);
     }
 
-    private void pickNumber(String title, int max, int current, NumberPicked picked) {
-        String[] labels = new String[max];
-        Action[] actions = new Action[max];
-        for (int i = 0; i < max; i++) {
-            final int value = i + 1;
-            labels[i] = (value == current ? "✓ " : "    ") + value;
-            actions[i] = () -> {
-                picked.onPicked(value);
-                showSettings();
-            };
-        }
-        showList(title, labels, actions);
+    private void pickKeyboardType() {
+        showChoice(game.getString(R.string.moonbeam_choose_keyboard_type),
+                new CharSequence[]{
+                        option(R.string.moonbeam_keyboard_full, R.string.moonbeam_keyboard_full_desc),
+                        option(R.string.moonbeam_keyboard_soft, R.string.moonbeam_keyboard_soft_desc),
+                },
+                isFullKeyboard() ? 0 : 1,
+                which -> {
+                    boolean full = which == 0;
+                    if (full != isFullKeyboard() && fullKeyboard != null && fullKeyboard.isKeyboardVisible()) {
+                        // Hide the full keyboard before switching away from it
+                        fullKeyboard.hide();
+                    }
+                    putBoolean(PREF_KEYBOARD_FULL, full);
+                },
+                this::showSettings);
     }
 
-    private interface NumberPicked {
-        void onPicked(int value);
+    private void pickTrackpad() {
+        showChoice(game.getString(R.string.moonbeam_choose_trackpad),
+                new CharSequence[]{
+                        option(R.string.moonbeam_trackpad_natural, R.string.moonbeam_trackpad_natural_desc),
+                        option(R.string.moonbeam_trackpad_original, R.string.moonbeam_trackpad_original_desc),
+                },
+                isTrackpadOriginal() ? 1 : 0,
+                which -> {
+                    putBoolean(PREF_TRACKPAD_ORIGINAL, which == 1);
+                    game.applyMoonbeamTouchMode();
+                },
+                this::showSettings);
+    }
+
+    private void pickTouchscreenMode() {
+        showChoice(game.getString(R.string.moonbeam_choose_touchscreen),
+                new CharSequence[]{
+                        option(R.string.moonbeam_touch_absolute, R.string.moonbeam_touch_absolute_desc),
+                        option(R.string.moonbeam_touch_multi, R.string.moonbeam_touch_multi_desc),
+                },
+                isMultiTouch() ? 1 : 0,
+                which -> {
+                    putBoolean(PREF_MULTI_TOUCH, which == 1);
+                    game.applyMoonbeamTouchMode();
+                },
+                this::showSettings);
     }
 
     private void pickMonitorCount() {
-        pickNumber(game.getString(R.string.moonbeam_pick_monitor_count), MAX_MONITOR_COUNT, getMonitorCount(),
-                value -> {
-                    prefs.edit().putInt(PREF_MONITOR_COUNT, value).apply();
-                    if (currentMonitor > value) {
-                        currentMonitor = getMainMonitor();
+        CharSequence[] counts = new CharSequence[MAX_MONITOR_COUNT];
+        for (int i = 0; i < MAX_MONITOR_COUNT; i++) {
+            counts[i] = String.valueOf(i + 1);
+        }
+        showChoice(game.getString(R.string.moonbeam_pick_monitor_count), counts, getMonitorCount() - 1,
+                which -> {
+                    int count = which + 1;
+                    prefs.edit().putInt(PREF_MONITOR_COUNT, count).apply();
+                    if (currentMonitor > count) {
+                        currentMonitor = 1;
                     }
-                });
-    }
-
-    private void pickMainMonitor() {
-        pickNumber(game.getString(R.string.moonbeam_pick_main_monitor), getMonitorCount(), getMainMonitor(),
-                value -> {
-                    prefs.edit().putInt(PREF_MAIN_MONITOR, value).apply();
-                    // The stream starts on the main display, so if nothing has been switched
-                    // yet we are still on it
-                    if (!monitorSwitchedThisSession) {
-                        currentMonitor = value;
-                    }
-                });
+                },
+                this::showSettings);
     }
 
     private void toggleMouseTouch() {
         boolean mouse = !game.isMoonbeamMouseMode();
         putBoolean(PREF_MOUSE_MODE, mouse);
         game.setMoonbeamMouseMode(mouse);
-        showToast(game.getString(R.string.moonbeam_mode_toast,
-                game.getString(mouse ? R.string.moonbeam_mode_mouse : R.string.moonbeam_mode_touch)));
+        showToast(game.getString(mouse ? R.string.moonbeam_menu_mouse_mode : R.string.moonbeam_menu_touch_mode));
     }
 
     // ---------------------------------------------------------------------------------------
@@ -478,7 +513,7 @@ final class MoonbeamUi {
     // Keyboards
     // ---------------------------------------------------------------------------------------
 
-    /** Shows or hides the keyboard picked in Settings (menu item and three-finger tap). */
+    /** Shows or hides the keyboard picked in Settings (keyboard button and three-finger tap). */
     void toggleChosenKeyboard() {
         if (!isFullKeyboard()) {
             game.toggleKeyboard();
@@ -517,7 +552,7 @@ final class MoonbeamUi {
         }
     }
 
-    /** Runs once the stream window has focus again (needed for the soft keyboard and key combos). */
+    /** Runs once the stream window has focus again (needed for key combos after a menu closes). */
     private void runWithGameFocus(Runnable runnable) {
         runWithGameFocus(runnable, FOCUS_MAX_TRIES);
     }

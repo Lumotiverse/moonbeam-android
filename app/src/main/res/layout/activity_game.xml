@@ -50,7 +50,7 @@
         android:preferKeepClear="true"
         android:visibility="gone" />
 
-    <!-- Moonbeam: floating menu button with the monitor switch button locked below it.
+    <!-- Moonbeam: floating menu button with the monitor switch and keyboard buttons locked below it.
          The whole column is dragged by the menu button; Game.java restores its saved position. -->
     <LinearLayout
         android:id="@+id/moonbeamButtons"
@@ -74,11 +74,23 @@
             android:id="@+id/monitorSwitchButton"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="20dp"
             android:background="@drawable/moonbeam_floating_button"
             android:contentDescription="@string/moonbeam_cd_monitor_button"
             android:src="@drawable/ic_moonbeam_monitor"
             android:padding="8dp"
+            android:scaleType="fitCenter" />
+
+        <!-- Plain keyboard icon, no circle: shows or hides the keyboard picked in Settings -->
+        <ImageButton
+            android:id="@+id/keyboardToggleButton"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginTop="20dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/moonbeam_cd_keyboard_button"
+            android:src="@drawable/ic_moonbeam_keyboard"
+            android:padding="6dp"
             android:scaleType="fitCenter" />
     </LinearLayout>
 
