@@ -48,7 +48,7 @@ public class AbsoluteTouchContext implements TouchContext {
     private final View targetView;
     private final Handler handler;
 
-    // Moonbeam turns this off and uses a two-finger tap (handled in Game) for right-click instead.
+    // Moonbeam turns this off (no right-click in touch mode).
     private final boolean longPressRightClick;
 
     private final Runnable leftButtonUpRunnable = new Runnable() {

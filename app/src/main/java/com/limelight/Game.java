@@ -118,10 +118,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private long gestureStartTime = 0;
     private float gestureStartX, gestureStartY;
 
-    // Moonbeam: two-finger tap right-click in absolute touch
-    private boolean twoFingerTapCandidate = false;
-    private long twoFingerDownTime = 0;
-    private float twoFingerStartX0, twoFingerStartY0, twoFingerStartX1, twoFingerStartY1;
 
     private static final int REFERENCE_HORIZ_RES = 1280;
     private static final int REFERENCE_VERT_RES = 720;
@@ -133,8 +129,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private static final int STYLUS_UP_DEAD_ZONE_RADIUS = 50;
 
     private static final int MULTI_FINGER_TAP_THRESHOLD = 300;
-    private static final int TWO_FINGER_TAP_THRESHOLD = 250;
-    private static final int TWO_FINGER_TAP_DISTANCE_DP = 20;
     private static final int FOUR_FINGER_SWIPE_DISTANCE_DP = 60;
     private static final long KEY_UP_DELAY = 25;
 
@@ -2112,11 +2106,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     Toast.makeText(this, R.string.moonbeam_multitouch_unsupported, Toast.LENGTH_LONG).show();
                 }
 
-                // Moonbeam: two-finger tap right-clicks in absolute touch
-                if (!prefConfig.touchscreenTrackpad) {
-                    handleTwoFingerTap(event, xOffset, yOffset);
-                }
-
                 TouchContext context = getTouchContext(actionIndex);
                 if (context == null) {
                     return false;
@@ -2229,7 +2218,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 aTouchContext.setPointerCount(0);
             }
         }
-        twoFingerTapCandidate = false;
         if (connected && !prefConfig.touchscreenTrackpad && moonbeam.isMultiTouch() && !multiTouchUnsupported) {
             conn.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_CANCEL_ALL, 0,
                     0, 0, 0, 0, 0,
@@ -2337,11 +2325,20 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     /**
-     * Four-finger tap: middle-click in absolute touch, at the middle of the four fingers.
-     * No action in the other modes yet.
+     * Four-finger tap: middle-click. In mouse modes it clicks where the cursor is; in
+     * absolute touch at the middle of the four fingers. Multi-touch: no action.
      */
     private void onFourFingerTap(float x, float y) {
-        if (!isAbsoluteTouchActive() || conn == null) {
+        if (conn == null) {
+            return;
+        }
+        if (prefConfig.touchscreenTrackpad) {
+            conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_MIDDLE);
+            new Handler(Looper.getMainLooper()).postDelayed(
+                    () -> conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_MIDDLE), 100);
+            return;
+        }
+        if (!isAbsoluteTouchActive()) {
             LimeLog.info("Moonbeam: four-finger tap");
             return;
         }
@@ -2360,64 +2357,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         LimeLog.info("Moonbeam: four-finger swipe " + direction);
     }
 
-    /**
-     * Two-finger tap right-click for absolute touch, which replaces its long-press
-     * right-click. The right-click lands where the first finger touched.
-     */
-    private void handleTwoFingerTap(MotionEvent event, float xOffset, float yOffset) {
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                twoFingerTapCandidate = false;
-                break;
-
-            case MotionEvent.ACTION_POINTER_DOWN:
-                if (event.getPointerCount() == 2) {
-                    twoFingerTapCandidate = true;
-                    twoFingerDownTime = event.getEventTime();
-                    twoFingerStartX0 = event.getX(0);
-                    twoFingerStartY0 = event.getY(0);
-                    twoFingerStartX1 = event.getX(1);
-                    twoFingerStartY1 = event.getY(1);
-                }
-                else {
-                    twoFingerTapCandidate = false;
-                }
-                break;
-
-            case MotionEvent.ACTION_MOVE:
-                if (twoFingerTapCandidate && event.getPointerCount() >= 2) {
-                    int limit = dpToPx(TWO_FINGER_TAP_DISTANCE_DP);
-                    if (Math.abs(event.getX(0) - twoFingerStartX0) > limit ||
-                            Math.abs(event.getY(0) - twoFingerStartY0) > limit ||
-                            Math.abs(event.getX(1) - twoFingerStartX1) > limit ||
-                            Math.abs(event.getY(1) - twoFingerStartY1) > limit) {
-                        twoFingerTapCandidate = false;
-                    }
-                }
-                break;
-
-            case MotionEvent.ACTION_POINTER_UP:
-                if (twoFingerTapCandidate && event.getPointerCount() == 2 &&
-                        event.getEventTime() - twoFingerDownTime < TWO_FINGER_TAP_THRESHOLD) {
-                    int x = (int) Math.min(Math.max(twoFingerStartX0 + xOffset, 0), streamView.getWidth());
-                    int y = (int) Math.min(Math.max(twoFingerStartY0 + yOffset, 0), streamView.getHeight());
-                    conn.sendMousePosition((short) x, (short) y,
-                            (short) streamView.getWidth(), (short) streamView.getHeight());
-                    conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_RIGHT);
-                    // Release after a moment so apps that poll the mouse see the click
-                    new Handler(Looper.getMainLooper()).postDelayed(
-                            () -> conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_RIGHT), 100);
-                }
-                twoFingerTapCandidate = false;
-                break;
-
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                twoFingerTapCandidate = false;
-                break;
-        }
-    }
-
     /** Builds the touch handlers for the current mode: mouse (trackpad) or touch. */
     void applyMoonbeamTouchMode() {
         cancelAllTouches();
@@ -2425,7 +2364,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         for (int i = 0; i < touchContextMap.length; i++) {
             if (!prefConfig.touchscreenTrackpad) {
-                // Touch mode: absolute touch, with two-finger tap (not long-press) for right-click
+                // Touch mode: absolute touch (long-press right-click off)
                 touchContextMap[i] = new AbsoluteTouchContext(conn, i, streamView, false);
             }
             else if (moonbeam.isTrackpadOriginal()) {

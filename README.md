@@ -13,12 +13,14 @@ Every important action is one or two taps.
   Tapping it opens the menu and shows Android's navigation bar.
 * **Monitor switch button**: sits under the menu button. Press it and swipe right for the next monitor, or left for the previous one.
   It wraps round (1 → 2 → 3 → 1). It sends Sunshine's Ctrl+Alt+Shift+F1–F12 shortcuts.
-  Set the monitor count (up to 12) and which number your main display is in Settings.
-* **Menu**: Keyboard, Mouse/Touch, Settings (Task Manager, keyboard type, trackpad, monitor count, touchscreen mode,
-  main monitor), Minimize and Disconnect.
+  Set the monitor count (up to 12) in Settings.
+* **Keyboard button**: below the monitor button, shows or hides the keyboard picked in Settings.
+* **Menu**: Touch/Mouse mode, Settings (Task Manager, keyboard type, trackpad, touchscreen mode, monitor count,
+  FPS counter), Minimize and Disconnect.
 * **Mouse modes, switchable mid-stream**: a natural laptop-style trackpad from Artemis (tap to click, double-tap to drag,
-  two-finger tap or hold to right-click), Moonlight's original trackpad, or touchscreen mode. Touchscreen mode is absolute
-  touch (two-finger tap right-clicks, four-finger tap middle-clicks) or real multi-touch.
+  two-finger tap or hold to right-click), Moonlight's original trackpad, or touchscreen mode (absolute touch, or real
+  multi-touch). A four-finger tap middle-clicks in every mode except multi-touch.
+* **FPS counter**: optional, at the bottom left, turned on in the in-stream Settings menu.
 * **Full PC keyboard** from Artemis, or Moonlight's own soft keyboard. A three-finger tap opens whichever one you choose.
 * **Back button** disconnects and closes the game on the PC, after a confirm. Minimize in the menu pauses instead.
 

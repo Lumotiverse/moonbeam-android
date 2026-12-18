@@ -28,7 +28,7 @@
     <string name="moonbeam_trackpad_natural_desc">Laptop-style. Double-tap to drag; hold or two-finger tap to right-click</string>
     <string name="moonbeam_trackpad_original_desc">Moonlight\'s own. Hold to drag; two-finger tap to right-click</string>
     <string name="moonbeam_choose_touchscreen">Touchscreen mode</string>
-    <string name="moonbeam_touch_absolute_desc">Tap clicks where you touch; two-finger tap right-clicks</string>
+    <string name="moonbeam_touch_absolute_desc">Tap clicks where you touch</string>
     <string name="moonbeam_touch_multi_desc">Real touch for Windows: pinch and gestures work, some games ignore it</string>
     <string name="moonbeam_settings_monitor_count">Monitor count: %1$d</string>
     <string name="moonbeam_pick_monitor_count">How many monitors does the PC have?</string>
