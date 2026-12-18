@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Outline keyboard icon for the keyboard toggle button. Cropped to the keyboard's own
-     outline so it spans the full button width, matching the circles above it. -->
+<!-- Outline keyboard icon for the keyboard toggle button: thin outer line, filled keys.
+     Cropped to the keyboard's own outline so it spans the full button width. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="20dp"
     android:height="14dp"
@@ -8,7 +8,11 @@
     android:viewportHeight="14.0">
     <group android:translateX="-2.0" android:translateY="-5.0">
         <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M20,7v10H4V7H20M20,5H4C2.9,5 2.01,5.9 2.01,7L2,17c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V7C22,5.9 21.1,5 20,5L20,5zM11,8h2v2h-2V8zM11,11h2v2h-2V11zM8,8h2v2H8V8zM8,11h2v2H8V11zM5,11h2v2H5V11zM5,8h2v2H5V8zM8,14h8v2H8V14zM14,11h2v2h-2V11zM14,8h2v2h-2V8zM17,11h2v2h-2V11zM17,8h2v2h-2V8z"/>
+            android:strokeColor="#B0B0B0"
+            android:strokeWidth="1.1"
+            android:pathData="M4,5.55H20A1.45,1.45 0,0 1,21.45 7V17A1.45,1.45 0,0 1,20 18.45H4A1.45,1.45 0,0 1,2.55 17V7A1.45,1.45 0,0 1,4 5.55Z"/>
+        <path
+            android:fillColor="#B0B0B0"
+            android:pathData="M11,8h2v2h-2V8zM11,11h2v2h-2V11zM8,8h2v2H8V8zM8,11h2v2H8V11zM5,11h2v2H5V11zM5,8h2v2H5V8zM8,14h8v2H8V14zM14,11h2v2h-2V11zM14,8h2v2h-2V8zM17,11h2v2h-2V11zM17,8h2v2h-2V8z"/>
     </group>
 </vector>

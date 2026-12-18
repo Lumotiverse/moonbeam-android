@@ -83,6 +83,7 @@ final class MoonbeamUi {
     private static final int FOCUS_MAX_TRIES = 200; // 2 seconds
     private static final int DESCRIPTION_COLOR = 0xFF9E9E9E;
     private static final int DIALOG_CORNER_DP = 12;
+    private static final int DIALOG_BACKGROUND = 0xFF1C1C1C; // dark grey
 
     private final Game game;
     private final SharedPreferences prefs;
@@ -481,8 +482,8 @@ final class MoonbeamUi {
     }
 
     /**
-     * Shows a Moonbeam dialog. Android's back button runs onBack: in a submenu that
-     * goes up a level; in the main menu it asks to disconnect.
+     * Shows a Moonbeam dialog. Android's back button closes it and runs onBack: in a
+     * submenu that goes up a level; in the options menu nothing more happens.
      */
     private void showDialog(AlertDialog.Builder builder, Action onBack) {
         dismissDialog();
@@ -507,19 +508,13 @@ final class MoonbeamUi {
         roundCorners(dialog);
     }
 
-    /** Slightly rounded corners, in the dialog's own background colour and margins. */
+    /** Dark grey background with slightly rounded corners, keeping the dialog's margins. */
     private void roundCorners(AlertDialog dialog) {
         if (dialog.getWindow() == null) {
             return;
         }
-        TypedValue value = new TypedValue();
-        int color = 0xFF303030;
-        if (dialog.getContext().getTheme().resolveAttribute(android.R.attr.colorBackground, value, true) &&
-                value.type >= TypedValue.TYPE_FIRST_COLOR_INT && value.type <= TypedValue.TYPE_LAST_COLOR_INT) {
-            color = value.data;
-        }
         GradientDrawable background = new GradientDrawable();
-        background.setColor(color);
+        background.setColor(DIALOG_BACKGROUND);
         background.setCornerRadius(dp(DIALOG_CORNER_DP));
         dialog.getWindow().setBackgroundDrawable(new InsetDrawable(background, dp(16)));
     }
@@ -598,7 +593,9 @@ final class MoonbeamUi {
                 }, (d, which) -> {
                     currentDialog = null;
                     actions[which].run();
-                }), this::confirmDisconnect);
+                }), () -> {
+                    // Back just closes the options menu; Disconnect and Minimize are menu items
+                });
     }
 
     /**

@@ -24,7 +24,7 @@ Every important action is one or two taps.
   multi-touch). A four-finger tap middle-clicks in every mode except multi-touch.
 * **FPS counter**: optional, at the bottom left, turned on in the in-stream Settings menu.
 * **Full PC keyboard** from Artemis, or Moonlight's own soft keyboard. A three-finger tap opens whichever one you choose.
-* **Back button** (from the stream or the options menu) disconnects and closes the game on the PC, after a confirm. Minimize in the menu pauses instead.
+* **Back** closes the options menu (or goes up from a submenu) and does nothing during the stream. **Home** minimizes: the stream stops and the game keeps running. Minimize and Disconnect (which also closes the game on the PC, after a confirm) are in the options menu.
 
 Features that need [Apollo](https://github.com/ClassicOldSong/Apollo) (clipboard sync, server commands) are left out. Moonbeam works with standard Sunshine.
 

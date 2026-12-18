@@ -271,12 +271,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         View backgroundTouchView = findViewById(R.id.backgroundTouchView);
         backgroundTouchView.setOnTouchListener(this);
 
-        // Moonbeam: floating menu button, monitor switch button and back = disconnect
+        // Moonbeam: floating buttons. Back during the stream does nothing (it would otherwise
+        // leave the stream); Minimize and Disconnect are in the options menu, and home minimizes.
         moonbeam = new MoonbeamUi(this);
         moonbeam.initButtons();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> moonbeam.confirmDisconnect());
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { });
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -2417,11 +2418,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void onBackPressed() {
-        // Android 12 and older. Android 13+ uses the OnBackInvokedCallback set in onCreate().
-        if (moonbeam != null) {
-            moonbeam.confirmDisconnect();
-        }
-        else {
+        // Android 12 and older (13+ uses the OnBackInvokedCallback set in onCreate()).
+        // Moonbeam: back does nothing during the stream; open menus close themselves on back.
+        if (moonbeam == null) {
             super.onBackPressed();
         }
     }
