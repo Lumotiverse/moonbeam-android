@@ -13,10 +13,12 @@ Every important action is one or two taps.
   Tapping it opens the menu and shows Android's navigation bar.
 * **Monitor switch button**: sits under the menu button. Press it and swipe right for the next monitor, or left for the previous one.
   It wraps round (1 → 2 → 3 → 1). It sends Sunshine's Ctrl+Alt+Shift+F1–F12 shortcuts.
-  Set the monitor count (up to 12) in Settings.
+  Under Monitors in the menu, set the monitor count (up to 12), which number your main display is, and the swipe order.
+  Sunshine numbers monitors the way Windows does, which may not match where they sit, so set the order to match your desk
+  (e.g. 1 → 3 → 2). The "Monitor N" note after each swipe shows Sunshine's number for that screen.
 * **Keyboard button**: below the monitor button, shows or hides the keyboard picked in Settings.
-* **Menu**: Touch/Mouse mode, Settings (Task Manager, keyboard type, trackpad, touchscreen mode, monitor count,
-  FPS counter), Minimize and Disconnect.
+* **Menu**: Touch/Mouse mode, Monitors (count, main display, swipe order), Settings (Task Manager, keyboard type,
+  trackpad, touchscreen mode, FPS counter), Minimize and Disconnect.
 * **Mouse modes, switchable mid-stream**: a natural laptop-style trackpad from Artemis (tap to click, double-tap to drag,
   two-finger tap or hold to right-click), Moonlight's original trackpad, or touchscreen mode (absolute touch, or real
   multi-touch). A four-finger tap middle-clicks in every mode except multi-touch.

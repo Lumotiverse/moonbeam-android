@@ -32,6 +32,8 @@ import com.limelight.binding.input.virtual_controller.keyboard.KeyBoardLayoutCon
 final class MoonbeamUi {
     // Settings (stored in the app's default SharedPreferences alongside Moonlight's)
     private static final String PREF_MONITOR_COUNT = "moonbeam_monitor_count";
+    private static final String PREF_MAIN_MONITOR = "moonbeam_main_monitor";
+    private static final String PREF_MONITOR_ORDER = "moonbeam_monitor_order";
     private static final String PREF_KEYBOARD_FULL = "moonbeam_keyboard_full";
     private static final String PREF_TRACKPAD_ORIGINAL = "moonbeam_trackpad_original";
     private static final String PREF_MULTI_TOUCH = "moonbeam_multi_touch";
@@ -65,8 +67,10 @@ final class MoonbeamUi {
 
     private View buttons;
     private android.widget.TextView fpsView;
-    // The stream starts on the PC's main display; Sunshine numbers it F1 (monitor 1)
-    private int currentMonitor = 1;
+    // Sunshine's number (F-key) of the monitor being shown. The stream starts on the PC's
+    // main display, whose number is set in Monitors > Main display.
+    private int currentMonitor;
+    private boolean monitorSwitchedThisSession;
     private KeyBoardLayoutController fullKeyboard;
     private AlertDialog currentDialog;
     private Toast currentToast;
@@ -81,6 +85,7 @@ final class MoonbeamUi {
     MoonbeamUi(Game game) {
         this.game = game;
         this.prefs = PreferenceManager.getDefaultSharedPreferences(game);
+        this.currentMonitor = getMainMonitor();
     }
 
     // ---------------------------------------------------------------------------------------
@@ -90,6 +95,56 @@ final class MoonbeamUi {
     int getMonitorCount() {
         int count = prefs.getInt(PREF_MONITOR_COUNT, DEFAULT_MONITOR_COUNT);
         return Math.max(1, Math.min(MAX_MONITOR_COUNT, count));
+    }
+
+    int getMainMonitor() {
+        int main = prefs.getInt(PREF_MAIN_MONITOR, 1);
+        return Math.max(1, Math.min(getMonitorCount(), main));
+    }
+
+    /**
+     * The order swipes go through, as Sunshine monitor numbers (e.g. 1, 3, 2). Sunshine
+     * numbers follow Windows' display numbers, which needn't match where the screens sit.
+     * Falls back to 1..count if the saved order doesn't fit the monitor count.
+     */
+    int[] getMonitorOrder() {
+        int count = getMonitorCount();
+        String saved = prefs.getString(PREF_MONITOR_ORDER, "");
+        String[] parts = saved.isEmpty() ? new String[0] : saved.split(",");
+        int[] order = new int[count];
+        boolean valid = parts.length == count;
+        boolean[] seen = new boolean[count + 1];
+        for (int i = 0; valid && i < count; i++) {
+            try {
+                int n = Integer.parseInt(parts[i].trim());
+                if (n < 1 || n > count || seen[n]) {
+                    valid = false;
+                }
+                else {
+                    seen[n] = true;
+                    order[i] = n;
+                }
+            } catch (NumberFormatException e) {
+                valid = false;
+            }
+        }
+        if (!valid) {
+            for (int i = 0; i < count; i++) {
+                order[i] = i + 1;
+            }
+        }
+        return order;
+    }
+
+    private static String orderText(int[] order, int length) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < length; i++) {
+            if (i > 0) {
+                sb.append(" → ");
+            }
+            sb.append(order[i]);
+        }
+        return sb.toString();
     }
 
     boolean isFullKeyboard() {
@@ -295,12 +350,26 @@ final class MoonbeamUi {
      * straight to a monitor, so we keep our own count and send the matching F-key.
      */
     private void switchMonitor(int direction) {
-        int count = getMonitorCount();
-        if (currentMonitor < 1 || currentMonitor > count) {
-            currentMonitor = 1;
+        int[] order = getMonitorOrder();
+        int count = order.length;
+        int position = -1;
+        for (int i = 0; i < count; i++) {
+            if (order[i] == currentMonitor) {
+                position = i;
+            }
         }
-        // Wraps round: 1 -> 2 -> 3 -> 1 and 3 -> 2 -> 1 -> 3
-        currentMonitor = ((currentMonitor - 1 + direction) % count + count) % count + 1;
+        if (position < 0) {
+            currentMonitor = getMainMonitor();
+            for (int i = 0; i < count; i++) {
+                if (order[i] == currentMonitor) {
+                    position = i;
+                }
+            }
+        }
+        // Next or previous in the swipe order, wrapping round at either end
+        position = ((position + direction) % count + count) % count;
+        currentMonitor = order[position];
+        monitorSwitchedThisSession = true;
 
         game.sendKeyCombo(new short[]{VK_LCONTROL, VK_LMENU, VK_LSHIFT, (short) (VK_F1 + currentMonitor - 1)});
         showToast(game.getString(R.string.moonbeam_monitor_toast, currentMonitor));
@@ -415,12 +484,14 @@ final class MoonbeamUi {
         showList(game.getString(R.string.moonbeam_menu_title),
                 new String[]{
                         game.getString(switchTo),
+                        game.getString(R.string.moonbeam_menu_monitors),
                         game.getString(R.string.moonbeam_menu_settings),
                         game.getString(R.string.moonbeam_menu_minimize),
                         game.getString(R.string.moonbeam_menu_disconnect),
                 },
                 new Action[]{
                         this::toggleMouseTouch,
+                        this::showMonitors,
                         this::showSettings,
                         game::finish, // Moonlight's usual back behaviour: stream stops, game keeps running
                         this::confirmDisconnect,
@@ -442,7 +513,6 @@ final class MoonbeamUi {
                         game.getString(R.string.moonbeam_settings_keyboard_type, keyboard),
                         game.getString(R.string.moonbeam_settings_trackpad, trackpad),
                         game.getString(R.string.moonbeam_settings_touchscreen, touch),
-                        game.getString(R.string.moonbeam_settings_monitor_count, getMonitorCount()),
                         game.getString(isFpsCounterEnabled() ?
                                 R.string.moonbeam_settings_fps_on : R.string.moonbeam_settings_fps_off),
                 },
@@ -452,7 +522,6 @@ final class MoonbeamUi {
                         this::pickKeyboardType,
                         this::pickTrackpad,
                         this::pickTouchscreenMode,
-                        this::pickMonitorCount,
                         () -> {
                             boolean enabled = !isFpsCounterEnabled();
                             putBoolean(PREF_FPS_COUNTER, enabled);
@@ -512,20 +581,118 @@ final class MoonbeamUi {
                 this::showSettings);
     }
 
-    private void pickMonitorCount() {
-        CharSequence[] counts = new CharSequence[MAX_MONITOR_COUNT];
-        for (int i = 0; i < MAX_MONITOR_COUNT; i++) {
-            counts[i] = String.valueOf(i + 1);
+    private void showMonitors() {
+        showList(game.getString(R.string.moonbeam_monitors_title),
+                new String[]{
+                        game.getString(R.string.moonbeam_monitors_count, getMonitorCount()),
+                        game.getString(R.string.moonbeam_monitors_main, getMainMonitor()),
+                        game.getString(R.string.moonbeam_monitors_order, orderText(getMonitorOrder(), getMonitorCount())),
+                },
+                new Action[]{
+                        this::pickMonitorCount,
+                        this::pickMainMonitor,
+                        () -> pickMonitorOrder(new int[getMonitorCount()], 0),
+                },
+                this::showMenu);
+    }
+
+    private CharSequence[] numberOptions(int max) {
+        CharSequence[] options = new CharSequence[max];
+        for (int i = 0; i < max; i++) {
+            options[i] = String.valueOf(i + 1);
         }
-        showChoice(game.getString(R.string.moonbeam_pick_monitor_count), counts, getMonitorCount() - 1,
+        return options;
+    }
+
+    private void pickMonitorCount() {
+        showChoice(game.getString(R.string.moonbeam_pick_monitor_count), numberOptions(MAX_MONITOR_COUNT),
+                getMonitorCount() - 1,
                 which -> {
                     int count = which + 1;
-                    prefs.edit().putInt(PREF_MONITOR_COUNT, count).apply();
+                    if (count != getMonitorCount()) {
+                        // A new count needs a new swipe order
+                        prefs.edit().putInt(PREF_MONITOR_COUNT, count).remove(PREF_MONITOR_ORDER).apply();
+                    }
                     if (currentMonitor > count) {
-                        currentMonitor = 1;
+                        currentMonitor = getMainMonitor();
                     }
                 },
-                this::showSettings);
+                this::showMonitors);
+    }
+
+    private void pickMainMonitor() {
+        showChoice(game.getString(R.string.moonbeam_pick_main_monitor), numberOptions(getMonitorCount()),
+                getMainMonitor() - 1,
+                which -> {
+                    prefs.edit().putInt(PREF_MAIN_MONITOR, which + 1).apply();
+                    // The stream starts on the main display, so if nothing has been
+                    // switched yet we are still on it
+                    if (!monitorSwitchedThisSession) {
+                        currentMonitor = which + 1;
+                    }
+                },
+                this::showMonitors);
+    }
+
+    /**
+     * Swipe order: pick the monitors one at a time in the order a right swipe should go
+     * through them. The last one is filled in automatically. Back cancels without saving.
+     */
+    private void pickMonitorOrder(int[] chosen, int picked) {
+        int count = chosen.length;
+        if (picked == count - 1) {
+            // Only one left: add it and save
+            for (int n = 1; n <= count; n++) {
+                boolean used = false;
+                for (int i = 0; i < picked; i++) {
+                    used |= chosen[i] == n;
+                }
+                if (!used) {
+                    chosen[picked] = n;
+                }
+            }
+            StringBuilder saved = new StringBuilder();
+            for (int i = 0; i < count; i++) {
+                if (i > 0) {
+                    saved.append(',');
+                }
+                saved.append(chosen[i]);
+            }
+            prefs.edit().putString(PREF_MONITOR_ORDER, saved.toString()).apply();
+            showMonitors();
+            return;
+        }
+
+        int remaining = count - picked;
+        CharSequence[] labels = new CharSequence[remaining];
+        int[] numbers = new int[remaining];
+        int k = 0;
+        for (int n = 1; n <= count; n++) {
+            boolean used = false;
+            for (int i = 0; i < picked; i++) {
+                used |= chosen[i] == n;
+            }
+            if (!used) {
+                numbers[k] = n;
+                labels[k] = game.getString(R.string.moonbeam_monitor_toast, n);
+                k++;
+            }
+        }
+
+        String title = picked == 0 ?
+                game.getString(R.string.moonbeam_order_first) :
+                game.getString(R.string.moonbeam_order_next, orderText(chosen, picked));
+        showChoice(title, labels, -1,
+                which -> chosen[picked] = numbers[which],
+                () -> {
+                    if (chosen[picked] != 0) {
+                        pickMonitorOrder(chosen, picked + 1);
+                    }
+                    else {
+                        // Back pressed: cancel
+                        showMonitors();
+                    }
+                });
     }
 
     private void toggleMouseTouch() {

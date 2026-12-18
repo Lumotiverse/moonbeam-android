@@ -6,6 +6,7 @@
     <string name="moonbeam_menu_title">Moonbeam</string>
     <string name="moonbeam_menu_touch_mode">Touch mode</string>
     <string name="moonbeam_menu_mouse_mode">Mouse mode</string>
+    <string name="moonbeam_menu_monitors">Monitors…</string>
     <string name="moonbeam_menu_settings">Settings…</string>
     <string name="moonbeam_menu_minimize">Minimize</string>
     <string name="moonbeam_menu_disconnect">Disconnect</string>
@@ -30,7 +31,13 @@
     <string name="moonbeam_choose_touchscreen">Touchscreen mode</string>
     <string name="moonbeam_touch_absolute_desc">Tap clicks where you touch</string>
     <string name="moonbeam_touch_multi_desc">Real touch for Windows: pinch and gestures work, some games ignore it</string>
-    <string name="moonbeam_settings_monitor_count">Monitor count: %1$d</string>
+    <string name="moonbeam_monitors_title">Monitors</string>
+    <string name="moonbeam_monitors_count">Monitor count: %1$d</string>
+    <string name="moonbeam_monitors_main">Main display: %1$d</string>
+    <string name="moonbeam_monitors_order">Swipe order: %1$s</string>
+    <string name="moonbeam_pick_main_monitor">Which number is the PC\'s main display? (shown as \"Monitor N\" when you swipe to it)</string>
+    <string name="moonbeam_order_first">Swipe order: which monitor comes first?</string>
+    <string name="moonbeam_order_next">Swipe order so far: %1$s. Which comes next?</string>
     <string name="moonbeam_pick_monitor_count">How many monitors does the PC have?</string>
 
     <string name="moonbeam_settings_fps_on">FPS counter: On</string>
