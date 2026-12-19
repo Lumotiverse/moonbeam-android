@@ -2,6 +2,7 @@ package com.limelight;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.net.UnknownHostException;
 
 import com.limelight.binding.PlatformBinding;
@@ -45,6 +46,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.text.InputType;
 import android.view.ContextMenu;
@@ -130,12 +132,38 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private final static int GAMESTREAM_EOL_ID = 11;
     private final static int WAKE_RELAY_ID = 12;
 
-    // Moonbeam: tap-to-wake. Tapping an offline PC tries to connect, sends a wake packet
-    // (also to its wake relay, if set) whenever it's found offline, and connects once it's up.
+    // Moonbeam: tap-to-wake. Tapping an offline PC tries to connect first. Once it's found
+    // asleep, a wake packet (also to its wake relay, if set) goes out every 5 seconds until
+    // it answers, then it connects. The dialog shows the packets sent and the time taken.
     private final static int WAKE_TIMEOUT_MS = 90000;
+    private final static int WAKE_RESEND_MS = 5000;
     private volatile String wakingUuid;
     private ProgressDialog wakeDialog;
+    private ComputerDetails wakeComputer;   // UI thread only
+    private boolean wakeAsleep;             // UI thread only: found asleep, resending on the timer
+    private long wakeStartMs;
+    private final AtomicInteger wakePacketsSent = new AtomicInteger();
     private final Handler wakeHandler = new Handler(Looper.getMainLooper());
+    private final Runnable wakeResendRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (wakingUuid == null || wakeComputer == null) {
+                return;
+            }
+            sendWakeInBackground(wakeComputer);
+            wakeHandler.postDelayed(this, WAKE_RESEND_MS);
+        }
+    };
+    private final Runnable wakeTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (wakingUuid == null) {
+                return;
+            }
+            updateWakeMessage();
+            wakeHandler.postDelayed(this, 1000);
+        }
+    };
     private final Runnable wakeTimeoutRunnable = new Runnable() {
         @Override
         public void run() {
@@ -577,10 +605,14 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         wakingUuid = computer.uuid;
         wakeDialogName = computer.name;
+        wakeComputer = computer;
+        wakeAsleep = false;
+        wakePacketsSent.set(0);
+        wakeStartMs = SystemClock.elapsedRealtime();
 
         wakeDialog = new ProgressDialog(this);
         wakeDialog.setTitle(getString(R.string.wol_waking_pc));
-        wakeDialog.setMessage(getString(R.string.moonbeam_wake_connecting, computer.name));
+        wakeDialog.setMessage(getString(R.string.moonbeam_wake_connecting, computer.name, 0));
         wakeDialog.setProgressStyle(ProgressDialog.STYLE_SPINNER);
         wakeDialog.setCancelable(true);
         wakeDialog.setCanceledOnTouchOutside(false);
@@ -590,9 +622,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         wakeDialog.show();
 
         wakeHandler.postDelayed(wakeTimeoutRunnable, WAKE_TIMEOUT_MS);
+        wakeHandler.postDelayed(wakeTickRunnable, 1000);
 
         // Make sure polling is running, then try to connect first: force a fresh poll.
-        // If it comes back offline, handleWakeProgress() sends the wake packet.
+        // If it comes back offline, handleWakeProgress() starts the wake packets.
         // invalidateStateForComputer() can wait on a poll in progress, so keep it off the UI thread.
         startComputerUpdates();
         new Thread(() -> binder.invalidateStateForComputer(computer.uuid)).start();
@@ -620,35 +653,62 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             });
         }
         else if (details.state == ComputerDetails.State.OFFLINE) {
-            final String relay = WakeRelayHelper.getRelay(this, details.uuid);
-            final ComputerManagerService.ComputerManagerBinder binder = managerBinder;
-
-            // Off the polling thread: invalidateStateForComputer() takes locks the poll is holding.
-            new Thread(() -> {
-                try {
-                    WakeOnLanSender.sendWolPacket(details, relay);
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
-
-                // Poll again sooner
-                if (binder != null && uuid.equals(wakingUuid)) {
-                    binder.invalidateStateForComputer(details.uuid);
-                }
-            }).start();
-
+            // First time it's found asleep: start the resend timer, which sends one now.
+            // The timer keeps going whatever the (sometimes slow) polls are doing, so a lost
+            // packet costs 5 seconds at most. Normal polling notices when the PC is back.
             runOnUiThread(() -> {
-                if (uuid.equals(wakingUuid) && wakeDialog != null) {
-                    wakeDialog.setMessage(getString(R.string.moonbeam_wake_sent, details.name));
+                if (!uuid.equals(wakingUuid) || wakeAsleep) {
+                    return;
                 }
+                wakeAsleep = true;
+                wakeComputer = details;
+                wakeHandler.removeCallbacks(wakeResendRunnable);
+                wakeHandler.post(wakeResendRunnable);
+                updateWakeMessage();
             });
+        }
+    }
+
+    // Moonbeam: sends one round of wake packets off the UI thread. Called on the UI thread.
+    private void sendWakeInBackground(final ComputerDetails computer) {
+        final String uuid = wakingUuid;
+        final String relay = WakeRelayHelper.getRelay(this, computer.uuid);
+        new Thread(() -> {
+            if (uuid == null || !uuid.equals(wakingUuid)) {
+                return;
+            }
+            try {
+                WakeOnLanSender.sendWolPacket(computer, relay);
+                wakePacketsSent.incrementAndGet();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }).start();
+    }
+
+    // Moonbeam: refreshes the wake dialog's text. Runs on the UI thread.
+    private void updateWakeMessage() {
+        if (wakeDialog == null || wakingUuid == null) {
+            return;
+        }
+        int seconds = (int) ((SystemClock.elapsedRealtime() - wakeStartMs) / 1000);
+        if (wakeAsleep) {
+            wakeDialog.setMessage(getString(R.string.moonbeam_wake_sent,
+                    wakeDialogName, wakePacketsSent.get(), seconds));
+        }
+        else {
+            wakeDialog.setMessage(getString(R.string.moonbeam_wake_connecting, wakeDialogName, seconds));
         }
     }
 
     // Moonbeam: stops tap-to-wake. Runs on the UI thread.
     private void endWake() {
         wakingUuid = null;
+        wakeAsleep = false;
+        wakeComputer = null;
         wakeHandler.removeCallbacks(wakeTimeoutRunnable);
+        wakeHandler.removeCallbacks(wakeResendRunnable);
+        wakeHandler.removeCallbacks(wakeTickRunnable);
         if (wakeDialog != null) {
             if (wakeDialog.isShowing()) {
                 wakeDialog.dismiss();

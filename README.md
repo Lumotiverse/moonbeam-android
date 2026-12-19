@@ -25,8 +25,8 @@ Every important action is one or two taps.
   multi-touch). A four-finger tap middle-clicks in every mode except multi-touch.
 * **FPS counter**: optional, fixed at the bottom left, turned on in the in-stream Settings menu.
 * **Battery**: a small icon in the top-right corner showing the phone's battery level, red below 20%, with a lightning bolt while charging.
-* **Tap to wake, and a wake relay**: tapping a PC that shows as offline tries to connect, sends a wake packet if it's asleep,
-  and connects as soon as it's up (it gives up after 90 seconds). To wake it from outside your home network, long-press
+* **Tap to wake, and a wake relay**: tapping a PC that shows as offline tries to connect, sends a wake packet every 5 seconds once it
+  finds it asleep (the dialog counts the packets and seconds), and connects as soon as it's up (it gives up after 90 seconds). To wake it from outside your home network, long-press
   the PC, choose **Wake relay…** and enter the address of a device at home that passes wake packets on, such as a
   Raspberry Pi on Tailscale listening on UDP port 9 (use `host:port` for another port). Moonbeam sends it a copy of
   every wake packet for that PC, from the PC list and from home-screen shortcuts.
