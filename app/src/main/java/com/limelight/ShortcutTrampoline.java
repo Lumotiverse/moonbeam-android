@@ -21,6 +21,7 @@ import com.limelight.utils.Dialog;
 import com.limelight.utils.ServerHelper;
 import com.limelight.utils.SpinnerDialog;
 import com.limelight.utils.UiHelper;
+import com.limelight.utils.WakeRelayHelper;
 
 import org.xmlpull.v1.XmlPullParserException;
 
@@ -94,7 +95,8 @@ public class ShortcutTrampoline extends Activity {
                             if (details.state == ComputerDetails.State.OFFLINE && details.macAddress != null && --wakeHostTries >= 0) {
                                 try {
                                     // Make a best effort attempt to wake the target PC
-                                    WakeOnLanSender.sendWolPacket(computer);
+                                    WakeOnLanSender.sendWolPacket(computer,
+                                            WakeRelayHelper.getRelay(ShortcutTrampoline.this, computer.uuid));
 
                                     // If we sent at least one WoL packet, reset the computer state
                                     // to force ComputerManager to poll it again.
