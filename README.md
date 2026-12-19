@@ -25,11 +25,11 @@ Every important action is one or two taps.
   multi-touch). A four-finger tap middle-clicks in every mode except multi-touch.
 * **FPS counter**: optional, fixed at the bottom left, turned on in the in-stream Settings menu.
 * **Battery**: a small icon in the top-right corner showing the phone's battery level, red below 20%, with a lightning bolt while charging.
-* **Tap to wake, and a wake relay**: tapping a PC that shows as offline tries to connect, sends a wake packet every 5 seconds once it
-  finds it asleep (the dialog counts the packets and seconds), and connects as soon as it's up (it gives up after 90 seconds). To wake it from outside your home network, long-press
-  the PC, choose **Wake relay…** and enter the address of a device at home that passes wake packets on, such as a
-  Raspberry Pi on Tailscale listening on UDP port 9 (use `host:port` for another port). Moonbeam sends it a copy of
-  every wake packet for that PC, from the PC list and from home-screen shortcuts.
+* **Tap to wake, and a wake relay**: tapping a PC that shows as offline sends a wake packet straight away, then one
+  every 10 seconds (the dialog counts the packets and seconds), and connects as soon as the PC is up. It gives up after
+  90 seconds. To wake it from outside your home network, long-press the PC, choose **Wake relay…** and enter the
+  address of an always-on device at home that passes wake packets on, such as a Raspberry Pi or a Windows PC on
+  Tailscale. See **[docs/WAKE_RELAY.md](docs/WAKE_RELAY.md)** for setting one up.
 * **Full PC keyboard** from Artemis, or Moonlight's own soft keyboard. A three-finger tap opens whichever one you choose.
 * **Back** closes the options menu (or goes up from a submenu) and does nothing during the stream; **long-press back** asks to disconnect. **Home** minimizes: the stream stops and the game keeps running. Minimize and Disconnect (which also closes the game on the PC, after a confirm) are in the options menu.
 
