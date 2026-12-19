@@ -58,12 +58,33 @@ public class WakeOnLanSender {
         }
     }
     
+    // Moonbeam: port a wake relay listens on unless the relay address gives one ("host:port").
+    public static final int RELAY_DEFAULT_PORT = 9;
+
     public static void sendWolPacket(ComputerDetails computer) throws IOException {
+        sendWolPacket(computer, null);
+    }
+
+    // Moonbeam: relayAddress is an optional wake relay ("host" or "host:port") on the PC's
+    // home network that re-broadcasts the packet there. Null to send only the usual packets.
+    public static void sendWolPacket(ComputerDetails computer, String relayAddress) throws IOException {
         byte[] payload = createWolPayload(computer);
         IOException lastException = null;
         boolean sentWolPacket = false;
 
         try (final DatagramSocket sock = new DatagramSocket(0)) {
+            // Moonbeam: send to the wake relay first. Away from home it's the only packet
+            // that can reach the PC's network.
+            if (relayAddress != null && !relayAddress.trim().isEmpty()) {
+                try {
+                    sendPacketToRelay(relayAddress.trim(), sock, payload);
+                    sentWolPacket = true;
+                } catch (IOException e) {
+                    e.printStackTrace();
+                    lastException = e;
+                }
+            }
+
             // Try all resolved remote and local addresses and broadcast addresses.
             // The broadcast address is required to avoid stale ARP cache entries
             // making the sleeping machine unreachable.
@@ -110,6 +131,61 @@ public class WakeOnLanSender {
         }
     }
     
+    // Moonbeam: accepts "host", "host:port", "IPv6" or "[IPv6]:port".
+    private static void sendPacketToRelay(String relay, DatagramSocket sock, byte[] payload) throws IOException {
+        String host = relay;
+        int port = RELAY_DEFAULT_PORT;
+
+        try {
+            if (host.startsWith("[")) {
+                int close = host.indexOf(']');
+                if (close < 0) {
+                    throw new IOException("Malformed wake relay address: " + relay);
+                }
+                if (host.length() > close + 1) {
+                    if (host.charAt(close + 1) != ':') {
+                        throw new IOException("Malformed wake relay address: " + relay);
+                    }
+                    port = Integer.parseInt(host.substring(close + 2));
+                }
+                host = host.substring(1, close);
+            }
+            else {
+                int colon = host.indexOf(':');
+                // Exactly one colon means host:port. More than one is a bare IPv6 address.
+                if (colon > 0 && colon == host.lastIndexOf(':')) {
+                    port = Integer.parseInt(host.substring(colon + 1));
+                    host = host.substring(0, colon);
+                }
+            }
+        } catch (NumberFormatException e) {
+            throw new IOException("Malformed wake relay port: " + relay, e);
+        }
+
+        if (port <= 0 || port > 65535) {
+            throw new IOException("Wake relay port out of range: " + relay);
+        }
+
+        IOException lastException = null;
+        boolean sent = false;
+        for (InetAddress address : InetAddress.getAllByName(host)) {
+            try {
+                DatagramPacket dp = new DatagramPacket(payload, payload.length);
+                dp.setAddress(address);
+                dp.setPort(port);
+                sock.send(dp);
+                sent = true;
+            } catch (IOException e) {
+                e.printStackTrace();
+                lastException = e;
+            }
+        }
+
+        if (!sent && lastException != null) {
+            throw lastException;
+        }
+    }
+
     private static byte[] macStringToBytes(String macAddress) {
         byte[] macBytes = new byte[6];
 

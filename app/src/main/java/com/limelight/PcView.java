@@ -2,6 +2,7 @@ package com.limelight;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.net.UnknownHostException;
 
 import com.limelight.binding.PlatformBinding;
@@ -27,19 +28,27 @@ import com.limelight.utils.HelpLauncher;
 import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
 import com.limelight.utils.UiHelper;
+import com.limelight.utils.WakeRelayHelper;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.app.Service;
 import android.content.ComponentName;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.res.Configuration;
 import android.opengl.GLSurfaceView;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.preference.PreferenceManager;
+import android.text.InputType;
 import android.view.ContextMenu;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -49,6 +58,8 @@ import android.view.View.OnClickListener;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
 import android.widget.AdapterView.OnItemClickListener;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.RelativeLayout;
 import android.widget.Toast;
@@ -119,6 +130,52 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private final static int FULL_APP_LIST_ID = 9;
     private final static int TEST_NETWORK_ID = 10;
     private final static int GAMESTREAM_EOL_ID = 11;
+    private final static int WAKE_RELAY_ID = 12;
+
+    // Moonbeam: tap-to-wake. Tapping a PC that isn't online sends a wake packet straight away
+    // (also to its wake relay, if set), then one every 10 seconds until it answers, then
+    // connects. The dialog shows the packets sent and the time taken.
+    // 10 seconds leaves time for a PC that's mid-wake to finish before the next packet.
+    private final static int WAKE_TIMEOUT_MS = 90000;
+    private final static int WAKE_RESEND_MS = 10000;
+    private volatile String wakingUuid;
+    private ProgressDialog wakeDialog;
+    private ComputerDetails wakeComputer;   // UI thread only
+    private long wakeStartMs;
+    private final AtomicInteger wakePacketsSent = new AtomicInteger();
+    private final Handler wakeHandler = new Handler(Looper.getMainLooper());
+    private final Runnable wakeResendRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (wakingUuid == null || wakeComputer == null) {
+                return;
+            }
+            sendWakeInBackground(wakeComputer);
+            wakeHandler.postDelayed(this, WAKE_RESEND_MS);
+        }
+    };
+    private final Runnable wakeTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (wakingUuid == null) {
+                return;
+            }
+            updateWakeMessage();
+            wakeHandler.postDelayed(this, 1000);
+        }
+    };
+    private final Runnable wakeTimeoutRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (wakingUuid == null) {
+                return;
+            }
+            String name = wakeDialogName;
+            endWake();
+            Toast.makeText(PcView.this, getString(R.string.moonbeam_wake_timeout, name), Toast.LENGTH_LONG).show();
+        }
+    };
+    private String wakeDialogName;
 
     private void initializeViews() {
         setContentView(R.layout.activity_pc_view);
@@ -265,6 +322,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         if (details.pairState == PairState.PAIRED) {
                             shortcutHelper.createAppViewShortcutForOnlineHost(details);
                         }
+
+                        handleWakeProgress(details);
                     }
                 }
             });
@@ -315,6 +374,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         super.onPause();
 
         inForeground = false;
+        endWake();
         stopComputerUpdates(false);
     }
 
@@ -382,6 +442,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         menu.add(Menu.NONE, TEST_NETWORK_ID, 5, getResources().getString(R.string.pcview_menu_test_network));
         menu.add(Menu.NONE, DELETE_ID, 6, getResources().getString(R.string.pcview_menu_delete_pc));
         menu.add(Menu.NONE, VIEW_DETAILS_ID, 7,  getResources().getString(R.string.pcview_menu_details));
+        menu.add(Menu.NONE, WAKE_RELAY_ID, 8, getResources().getString(R.string.moonbeam_menu_wake_relay));
     }
 
     @Override
@@ -513,7 +574,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             public void run() {
                 String message;
                 try {
-                    WakeOnLanSender.sendWolPacket(computer);
+                    WakeOnLanSender.sendWolPacket(computer,
+                            WakeRelayHelper.getRelay(PcView.this, computer.uuid));
                     message = getResources().getString(R.string.wol_waking_msg);
                 } catch (IOException e) {
                     message = getResources().getString(R.string.wol_fail);
@@ -528,6 +590,147 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 });
             }
         }).start();
+    }
+
+    // Moonbeam: tap-to-wake. Runs on the UI thread.
+    private void startWakeAndConnect(final ComputerDetails computer) {
+        if (wakingUuid != null) {
+            return;
+        }
+
+        final ComputerManagerService.ComputerManagerBinder binder = managerBinder;
+        if (binder == null) {
+            return;
+        }
+
+        wakingUuid = computer.uuid;
+        wakeDialogName = computer.name;
+        wakeComputer = computer;
+        wakePacketsSent.set(0);
+        wakeStartMs = SystemClock.elapsedRealtime();
+
+        wakeDialog = new ProgressDialog(this);
+        wakeDialog.setTitle(getString(R.string.wol_waking_pc));
+        wakeDialog.setMessage(getString(R.string.moonbeam_wake_sent, computer.name, 0, 0));
+        wakeDialog.setProgressStyle(ProgressDialog.STYLE_SPINNER);
+        wakeDialog.setCancelable(true);
+        wakeDialog.setCanceledOnTouchOutside(false);
+        wakeDialog.setButton(DialogInterface.BUTTON_NEGATIVE, getString(android.R.string.cancel),
+                (dialog, which) -> dialog.cancel());
+        wakeDialog.setOnCancelListener(dialog -> endWake());
+        wakeDialog.show();
+
+        wakeHandler.postDelayed(wakeTimeoutRunnable, WAKE_TIMEOUT_MS);
+        wakeHandler.postDelayed(wakeTickRunnable, 1000);
+
+        // The background poll has already found it not online, so don't try to connect
+        // again first: start the wake packets now (one straight away, then every 10 s).
+        // A packet to a PC that turns out to be awake does nothing. Normal polling keeps
+        // running and handleWakeProgress() connects as soon as the PC answers.
+        startComputerUpdates();
+        wakeHandler.post(wakeResendRunnable);
+    }
+
+    // Moonbeam: called from the polling thread for every update.
+    private void handleWakeProgress(final ComputerDetails details) {
+        final String uuid = wakingUuid;
+        if (uuid == null || !uuid.equalsIgnoreCase(details.uuid)) {
+            return;
+        }
+
+        if (details.state == ComputerDetails.State.ONLINE) {
+            runOnUiThread(() -> {
+                if (!uuid.equals(wakingUuid)) {
+                    return;
+                }
+                endWake();
+                if (details.pairState != PairState.PAIRED) {
+                    doPair(details);
+                }
+                else {
+                    doAppList(details, false, false);
+                }
+            });
+        }
+    }
+
+    // Moonbeam: sends one round of wake packets off the UI thread. Called on the UI thread.
+    private void sendWakeInBackground(final ComputerDetails computer) {
+        final String uuid = wakingUuid;
+        final String relay = WakeRelayHelper.getRelay(this, computer.uuid);
+        new Thread(() -> {
+            if (uuid == null || !uuid.equals(wakingUuid)) {
+                return;
+            }
+            try {
+                WakeOnLanSender.sendWolPacket(computer, relay);
+                wakePacketsSent.incrementAndGet();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }).start();
+    }
+
+    // Moonbeam: refreshes the wake dialog's text. Runs on the UI thread.
+    private void updateWakeMessage() {
+        if (wakeDialog == null || wakingUuid == null) {
+            return;
+        }
+        int seconds = (int) ((SystemClock.elapsedRealtime() - wakeStartMs) / 1000);
+        wakeDialog.setMessage(getString(R.string.moonbeam_wake_sent,
+                wakeDialogName, wakePacketsSent.get(), seconds));
+    }
+
+    // Moonbeam: stops tap-to-wake. Runs on the UI thread.
+    private void endWake() {
+        wakingUuid = null;
+        wakeComputer = null;
+        wakeHandler.removeCallbacks(wakeTimeoutRunnable);
+        wakeHandler.removeCallbacks(wakeResendRunnable);
+        wakeHandler.removeCallbacks(wakeTickRunnable);
+        if (wakeDialog != null) {
+            if (wakeDialog.isShowing()) {
+                wakeDialog.dismiss();
+            }
+            wakeDialog = null;
+        }
+    }
+
+    // Moonbeam: set or clear the wake relay for a PC
+    private void showWakeRelayDialog(final ComputerDetails computer) {
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setHint(R.string.moonbeam_wake_relay_hint);
+
+        String current = WakeRelayHelper.getRelay(this, computer.uuid);
+        if (current != null) {
+            input.setText(current);
+            input.setSelection(current.length());
+        }
+
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        FrameLayout container = new FrameLayout(this);
+        container.setPadding(pad, pad / 2, pad, 0);
+        container.addView(input);
+
+        new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.moonbeam_wake_relay_title, computer.name))
+                .setMessage(R.string.moonbeam_wake_relay_message)
+                .setView(container)
+                .setPositiveButton(R.string.moonbeam_wake_relay_save, (dialog, which) -> {
+                    String relay = input.getText().toString().trim();
+                    WakeRelayHelper.setRelay(PcView.this, computer.uuid, relay);
+                    Toast.makeText(PcView.this, relay.isEmpty() ?
+                            R.string.moonbeam_wake_relay_cleared : R.string.moonbeam_wake_relay_saved,
+                            Toast.LENGTH_SHORT).show();
+                })
+                .setNeutralButton(R.string.moonbeam_wake_relay_clear, (dialog, which) -> {
+                    WakeRelayHelper.setRelay(PcView.this, computer.uuid, null);
+                    Toast.makeText(PcView.this, R.string.moonbeam_wake_relay_cleared, Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void doUnpair(final ComputerDetails computer) {
@@ -675,6 +878,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 HelpLauncher.launchGameStreamEolFaq(PcView.this);
                 return true;
 
+            case WAKE_RELAY_ID:
+                showWakeRelayDialog(computer.details);
+                return true;
+
             default:
                 return super.onContextItemSelected(item);
         }
@@ -690,6 +897,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 .edit()
                 .remove(details.uuid)
                 .apply();
+
+        // Moonbeam: forget its wake relay too
+        WakeRelayHelper.setRelay(this, details.uuid, null);
 
         for (int i = 0; i < pcGridAdapter.getCount(); i++) {
             ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(i);
@@ -756,8 +966,14 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(pos);
                 if (computer.details.state == ComputerDetails.State.UNKNOWN ||
                     computer.details.state == ComputerDetails.State.OFFLINE) {
-                    // Open the context menu if a PC is offline or refreshing
-                    openContextMenu(arg1);
+                    if (computer.details.macAddress != null && managerBinder != null) {
+                        // Moonbeam: try to connect, wake it if it's asleep, then connect
+                        startWakeAndConnect(computer.details);
+                    }
+                    else {
+                        // Open the context menu if a PC is offline or refreshing
+                        openContextMenu(arg1);
+                    }
                 } else if (computer.details.pairState != PairState.PAIRED) {
                     // Pair an unpaired machine by default
                     doPair(computer.details);
