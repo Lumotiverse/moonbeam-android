@@ -6,14 +6,14 @@ Moonbeam is a fork of Moonlight for Android (see README.md). The owner downloads
 
 - Version name and code live in `app/build.gradle` (`versionName`, `versionCode`).
 - Every build the owner installs must have a **higher `versionCode`** than the one on his phone, or Android refuses the upgrade.
-- **Version codes already used:** 12 = 0.1.11 (`master`), 13 = 0.1.11.1 and 14 = 0.1.11.2 (`wake-relay` branch).
-  **The next release on `master` must use `versionCode` 15 or higher.** Add each new code here when you use it.
+- **Version codes already used:** 12 = 0.1.11, 13 = 0.1.11.1 and 14 = 0.1.11.2 (`wake-relay` branch), 15 = 0.1.12 (`master`, includes the wake relay).
+  **The next build must use `versionCode` 16 or higher.** Add each new code here when you use it.
 - APK files carry the version in their name, e.g. `Moonbeam0.1.11.apk`.
 
 ## Branches
 
-- `master`: the main app.
-- `wake-relay`: adds tap-to-wake for offline PCs (resends the wake packet every 5 s once the PC is found asleep, gives up after 90 s) and a per-PC wake relay (long-press PC > Wake relay…), which sends a copy of every wake packet to a device on the PC's home network (the owner's Raspberry Pi on Tailscale, UDP port 9). Kept separate from `master` for now.
+- `master`: the main app. Since 0.1.12 it includes tap-to-wake (tapping an offline PC sends a wake packet at once, then every 10 s, and connects when it answers; gives up after 90 s) and the per-PC wake relay (long-press PC > Wake relay…). Setup guide for relays: `docs/WAKE_RELAY.md`; relay scripts: `tools/wake-relay/`.
+- `wake-relay`: where that feature was developed, now merged into `master`. Build from `master`.
 
 ## Building and releasing
 
