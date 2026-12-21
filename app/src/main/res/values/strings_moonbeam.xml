@@ -61,8 +61,8 @@
     <string name="moonbeam_quit_failed">Couldn\'t close the app on the PC: %1$s</string>
 
     <string name="moonbeam_cd_menu_button">Moonbeam menu</string>
-    <string name="moonbeam_cd_keyboard_button">Show or hide keyboard</string>
-    <string name="moonbeam_cd_monitor_button">Switch monitor: swipe right for next, left for previous. Hold for 3 seconds to centre the mouse cursor</string>
+    <string name="moonbeam_cd_keyboard_button">Show or hide keyboard. Hold to show or hide the on-screen gamepad</string>
+    <string name="moonbeam_cd_monitor_button">Switch monitor: swipe right for next, left for previous. Hold to centre the mouse cursor</string>
 
     <!-- Wake relay and tap-to-wake -->
     <string name="moonbeam_menu_wake_relay">Wake relay…</string>

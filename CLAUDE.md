@@ -6,8 +6,8 @@ Moonbeam is a fork of Moonlight for Android (see README.md). The owner downloads
 
 - Version name and code live in `app/build.gradle` (`versionName`, `versionCode`).
 - Every build the owner installs must have a **higher `versionCode`** than the one on his phone, or Android refuses the upgrade.
-- **Version codes already used:** 12 = 0.1.11, 13 = 0.1.11.1 and 14 = 0.1.11.2 (`wake-relay` branch), 15 = 0.1.12 (`master`, includes the wake relay), 16 = 0.1.13 (hide/show monitor button, hold it to centre the cursor), 17 = 0.1.14 (4 wake attempts, two apps per row).
-  **The next build must use `versionCode` 18 or higher.** Add each new code here when you use it.
+- **Version codes already used:** 12 = 0.1.11, 13 = 0.1.11.1 and 14 = 0.1.11.2 (`wake-relay` branch), 15 = 0.1.12 (`master`, includes the wake relay), 16 = 0.1.13 (hide/show monitor button, hold it to centre the cursor), 17 = 0.1.14 (4 wake attempts, two apps per row), 18 = 0.1.15 (1.5 s holds, hold keyboard button for the gamepad, small box art = three apps per row).
+  **The next build must use `versionCode` 19 or higher.** Add each new code here when you use it.
 - APK files carry the version in their name, e.g. `Moonbeam0.1.11.apk`.
 
 ## Branches

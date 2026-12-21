@@ -315,6 +315,8 @@ public class KeyBoardLayoutController {
     }
 
     public void show() {
+        // Moonbeam: above the on-screen gamepad, which may have been added later
+        keyboardView.bringToFront();
         keyboardView.setVisibility(View.VISIBLE);
         shown = true;
         if (viewCallbacks != null) {

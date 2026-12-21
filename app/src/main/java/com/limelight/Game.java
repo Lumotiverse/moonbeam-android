@@ -2492,6 +2492,30 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     /**
+     * Moonbeam: shows or hides Moonlight's on-screen gamepad mid-stream, whatever its setting
+     * ("Show on-screen controls") was at the start. Returns true if it is now shown.
+     */
+    boolean toggleMoonbeamGamepad() {
+        if (conn == null || !connected || controllerHandler == null) {
+            return false;
+        }
+        if (virtualController == null) {
+            // Counts the gamepad as connected (ControllerHandler shares this object). It stays
+            // connected when hidden, so games don't pause for a lost controller.
+            prefConfig.onscreenController = true;
+            virtualController = new VirtualController(controllerHandler,
+                    (FrameLayout)streamView.getParent(),
+                    this);
+            virtualController.refreshLayout();
+            virtualController.setHiddenByUser(false);
+            return true;
+        }
+        boolean show = virtualController.isHiddenByUser();
+        virtualController.setHiddenByUser(!show);
+        return show;
+    }
+
+    /**
      * Presses the keys in order, then releases them in reverse, as Artemis's sendKeys() does.
      * Each key after a modifier is sent with that modifier applied.
      */

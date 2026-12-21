@@ -92,8 +92,9 @@ final class MoonbeamUi {
     private static final int SWIPE_THRESHOLD_DP = 24;
     private static final int FLICK_MIN_DISTANCE_DP = 10;
     private static final int FLICK_VELOCITY_DP_PER_S = 300;
-    // Holding the monitor button this long brings the mouse cursor to the shown monitor
-    private static final int HOLD_TO_CENTER_CURSOR_MS = 3000;
+    // Holding the monitor button this long brings the mouse cursor to the shown monitor;
+    // holding the keyboard button this long shows or hides the on-screen gamepad
+    private static final int HOLD_ACTION_MS = 1500;
     private static final long FOCUS_RETRY_MS = 10;
     private static final int FOCUS_MAX_TRIES = 200; // 2 seconds
     private static final int DESCRIPTION_COLOR = 0xFF9E9E9E;
@@ -131,6 +132,12 @@ final class MoonbeamUi {
     private VelocityTracker swipeVelocity;
     private boolean centerCursorFired;
     private final Runnable centerCursorRunnable = this::centerCursor;
+
+    // Keyboard button hold state
+    private View keyboardButton;
+    private float keyboardHoldStartRawX, keyboardHoldStartRawY;
+    private boolean gamepadHoldFired;
+    private final Runnable gamepadHoldRunnable = this::toggleGamepad;
 
     MoonbeamUi(Game game) {
         this.game = game;
@@ -230,7 +237,7 @@ final class MoonbeamUi {
         buttons = game.findViewById(R.id.moonbeamButtons);
         View menuButton = game.findViewById(R.id.floatingMenuButton);
         monitorButton = game.findViewById(R.id.monitorSwitchButton);
-        View keyboardButton = game.findViewById(R.id.keyboardToggleButton);
+        keyboardButton = game.findViewById(R.id.keyboardToggleButton);
         if (buttons == null || menuButton == null || monitorButton == null || keyboardButton == null) {
             return;
         }
@@ -240,6 +247,7 @@ final class MoonbeamUi {
         // Hidden in Settings > Monitors: GONE, so the keyboard button moves up into its place
         monitorButton.setVisibility(isMonitorButtonShown() ? View.VISIBLE : View.GONE);
         keyboardButton.setOnClickListener(v -> toggleChosenKeyboard());
+        keyboardButton.setOnTouchListener(this::onKeyboardButtonTouch);
 
         // FPS counter: bottom of the screen, lined up with the buttons' left edge.
         // Shown once the first reading arrives.
@@ -297,6 +305,7 @@ final class MoonbeamUi {
     /** Called from Game.onDestroy(). */
     void release() {
         handler.removeCallbacks(centerCursorRunnable);
+        handler.removeCallbacks(gamepadHoldRunnable);
         if (batteryReceiver != null) {
             try {
                 game.unregisterReceiver(batteryReceiver);
@@ -487,7 +496,7 @@ final class MoonbeamUi {
     }
 
     /**
-     * Swipe or flick sideways: next or previous monitor. Hold still for 3 seconds: bring the
+     * Swipe or flick sideways: next or previous monitor. Hold still for 1.5 seconds: bring the
      * mouse cursor to the middle of the monitor being shown.
      */
     private boolean onMonitorButtonTouch(View view, MotionEvent event) {
@@ -502,7 +511,7 @@ final class MoonbeamUi {
                 trackSwipe(event);
                 centerCursorFired = false;
                 handler.removeCallbacks(centerCursorRunnable);
-                handler.postDelayed(centerCursorRunnable, HOLD_TO_CENTER_CURSOR_MS);
+                handler.postDelayed(centerCursorRunnable, HOLD_ACTION_MS);
                 view.setPressed(true);
                 return true;
 
@@ -562,6 +571,57 @@ final class MoonbeamUi {
         monitorButton.setPressed(false);
         monitorButton.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
         showToast(game.getString(R.string.moonbeam_cursor_centered));
+    }
+
+    /** Tap: show or hide the keyboard. Hold still for 1.5 seconds: show or hide the gamepad. */
+    private boolean onKeyboardButtonTouch(View view, MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                keyboardHoldStartRawX = event.getRawX();
+                keyboardHoldStartRawY = event.getRawY();
+                gamepadHoldFired = false;
+                handler.removeCallbacks(gamepadHoldRunnable);
+                handler.postDelayed(gamepadHoldRunnable, HOLD_ACTION_MS);
+                view.setPressed(true);
+                return true;
+
+            case MotionEvent.ACTION_MOVE:
+                if (Math.abs(event.getRawX() - keyboardHoldStartRawX) > dp(DRAG_THRESHOLD_DP) ||
+                        Math.abs(event.getRawY() - keyboardHoldStartRawY) > dp(DRAG_THRESHOLD_DP)) {
+                    // Moving the finger isn't a hold
+                    handler.removeCallbacks(gamepadHoldRunnable);
+                }
+                return true;
+
+            case MotionEvent.ACTION_UP: {
+                handler.removeCallbacks(gamepadHoldRunnable);
+                view.setPressed(false);
+                boolean inside = event.getX() >= 0 && event.getX() < view.getWidth() &&
+                        event.getY() >= 0 && event.getY() < view.getHeight();
+                if (!gamepadHoldFired && inside) {
+                    view.performClick();
+                }
+                return true;
+            }
+
+            case MotionEvent.ACTION_CANCEL:
+                handler.removeCallbacks(gamepadHoldRunnable);
+                view.setPressed(false);
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    private void toggleGamepad() {
+        gamepadHoldFired = true;
+        keyboardButton.setPressed(false);
+        keyboardButton.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        if (game.toggleMoonbeamGamepad() && fullKeyboard != null && fullKeyboard.isKeyboardVisible()) {
+            // They share the bottom half of the screen
+            fullKeyboard.hide();
+        }
     }
 
     private void trackSwipe(MotionEvent event) {
@@ -1192,6 +1252,7 @@ final class MoonbeamUi {
         }
         if (inPip) {
             handler.removeCallbacks(centerCursorRunnable);
+            handler.removeCallbacks(gamepadHoldRunnable);
             dismissDialog();
             if (fullKeyboard != null && fullKeyboard.isKeyboardVisible()) {
                 fullKeyboard.hide();

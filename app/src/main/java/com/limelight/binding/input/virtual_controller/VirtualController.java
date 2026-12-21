@@ -57,6 +57,9 @@ public class VirtualController {
 
     private Button buttonConfigure = null;
 
+    // Moonbeam: hidden with the keyboard button, so rotation and PiP mustn't bring it back
+    private boolean hiddenByUser = false;
+
     private List<VirtualControllerElement> elements = new ArrayList<>();
 
     public VirtualController(final ControllerHandler controllerHandler, FrameLayout layout, final Context context) {
@@ -102,6 +105,30 @@ public class VirtualController {
         return handler;
     }
 
+    public boolean isHiddenByUser() {
+        return hiddenByUser;
+    }
+
+    // Moonbeam: show or hide mid-stream
+    public void setHiddenByUser(boolean hidden) {
+        hiddenByUser = hidden;
+        if (hidden) {
+            if (currentMode != ControllerMode.Active) {
+                // Finish moving or resizing, or the stream would keep ignoring touches
+                currentMode = ControllerMode.Active;
+                VirtualControllerConfigurationLoader.saveProfile(this, context);
+            }
+            hide();
+        }
+        else {
+            show();
+        }
+        // Nothing held down: lets go of any button when hiding, and tells the PC the gamepad
+        // is there when showing
+        inputContext = new ControllerInputContext();
+        sendControllerInputContext();
+    }
+
     public void hide() {
         for (VirtualControllerElement element : elements) {
             element.setVisibility(View.INVISIBLE);
@@ -111,6 +138,9 @@ public class VirtualController {
     }
 
     public void show() {
+        if (hiddenByUser) {
+            return;
+        }
         for (VirtualControllerElement element : elements) {
             element.setVisibility(View.VISIBLE);
         }
@@ -168,6 +198,10 @@ public class VirtualController {
 
         // Apply user preferences onto the default layout
         VirtualControllerConfigurationLoader.loadFromPreferences(this, context);
+
+        if (hiddenByUser) {
+            hide();
+        }
     }
 
     public ControllerMode getControllerMode() {

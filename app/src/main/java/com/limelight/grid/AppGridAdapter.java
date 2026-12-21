@@ -93,6 +93,8 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
             dp = LARGE_WIDTH_DP;
         }
 
+        portraitColumns = prefs.smallIconMode ? PORTRAIT_COLUMNS_SMALL : PORTRAIT_COLUMNS_LARGE;
+
         double scalingDivisor = ART_WIDTH_PX / (dp * (dpi / 160.0));
         if (scalingDivisor < 1.0) {
             // We don't want to make them bigger before draw-time
@@ -160,9 +162,11 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
         allApps.clear();
     }
 
-    // Moonbeam: in portrait, two apps per row (see layout-port/app_grid_view.xml), keeping
-    // Moonlight's 3:4 box-art shape
-    private static final int PORTRAIT_COLUMNS = 2;
+    // Moonbeam: in portrait, two apps per row, or three with small box art (see app_grid_view.xml
+    // and app_grid_view_small.xml in layout-port), keeping Moonlight's 3:4 box-art shape
+    private static final int PORTRAIT_COLUMNS_LARGE = 2;
+    private static final int PORTRAIT_COLUMNS_SMALL = 3;
+    private int portraitColumns;
     private static final int PORTRAIT_GRID_PADDING_DP = 16;
 
     private void sizeTileForPortrait(View parentView) {
@@ -172,7 +176,7 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
         }
         android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
         int gridPadding = Math.round(PORTRAIT_GRID_PADDING_DP * metrics.density);
-        int column = (metrics.widthPixels - 2 * gridPadding) / PORTRAIT_COLUMNS;
+        int column = (metrics.widthPixels - 2 * gridPadding) / portraitColumns;
         android.view.ViewGroup.LayoutParams params = parentView.getLayoutParams();
         if (params != null) {
             params.width = column;

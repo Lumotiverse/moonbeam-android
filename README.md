@@ -17,9 +17,10 @@ Every important action is one or two taps.
   Under Settings > Monitors, set the monitor count (up to 12), which number your main display is, and the swipe order.
   Sunshine numbers monitors the way Windows does, which may not match where they sit, so set the order to match your desk
   (e.g. 1 → 3 → 2). The "Monitor N" note after each swipe shows Sunshine's number for that screen.
-  Hold the button for 3 seconds to bring the mouse cursor to the middle of the monitor you're viewing.
+  Hold the button for 1.5 seconds to bring the mouse cursor to the middle of the monitor you're viewing.
   You can hide the button under Settings > Monitors; the keyboard button moves up into its place.
 * **Keyboard button**: below the monitor button, shows or hides the keyboard picked in Settings.
+  Hold it for 1.5 seconds to show or hide the on-screen gamepad.
 * **Options menu**: Mouse | Touch buttons, Settings (Monitors: count, main display, swipe order and hiding the monitor button; keyboard, trackpad,
   touch, FPS counter), Open Task Manager, Minimize and Disconnect. Back in a submenu goes up a level.
 * **Mouse modes, switchable mid-stream**: a natural laptop-style trackpad from Artemis (tap to click, double-tap to drag,
