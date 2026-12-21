@@ -23,6 +23,9 @@ public class DiskAssetLoader {
     private static final int STANDARD_ASSET_WIDTH = 300;
     private static final int STANDARD_ASSET_HEIGHT = 400;
 
+    // Moonbeam: Sunshine's art is often 600x800. Keep up to that, as portrait tiles are large.
+    private static final int MAX_ASSET_WIDTH = 600;
+
     private final boolean isLowRamDevice;
     private final File cacheDir;
 
@@ -117,7 +120,9 @@ public class DiskAssetLoader {
                         scaledBitmap.originalWidth = imageInfo.getSize().getWidth();
                         scaledBitmap.originalHeight = imageInfo.getSize().getHeight();
 
-                        imageDecoder.setTargetSize(STANDARD_ASSET_WIDTH, STANDARD_ASSET_HEIGHT);
+                        int width = isLowRamDevice ? STANDARD_ASSET_WIDTH :
+                                Math.max(STANDARD_ASSET_WIDTH, Math.min(MAX_ASSET_WIDTH, scaledBitmap.originalWidth));
+                        imageDecoder.setTargetSize(width, width * STANDARD_ASSET_HEIGHT / STANDARD_ASSET_WIDTH);
                         if (isLowRamDevice) {
                             imageDecoder.setMemorySizePolicy(ImageDecoder.MEMORY_POLICY_LOW_RAM);
                         }

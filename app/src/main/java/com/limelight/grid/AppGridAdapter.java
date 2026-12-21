@@ -160,9 +160,9 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
         allApps.clear();
     }
 
-    // Moonbeam: in portrait, three apps per row (see layout-port/app_grid_view.xml), keeping
+    // Moonbeam: in portrait, two apps per row (see layout-port/app_grid_view.xml), keeping
     // Moonlight's 3:4 box-art shape
-    private static final int PORTRAIT_COLUMNS = 3;
+    private static final int PORTRAIT_COLUMNS = 2;
     private static final int PORTRAIT_GRID_PADDING_DP = 16;
 
     private void sizeTileForPortrait(View parentView) {

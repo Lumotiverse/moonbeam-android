@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.ServiceConnection;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.SystemClock;
 
 import com.limelight.computers.ComputerDatabaseManager;
 import com.limelight.computers.ComputerManagerListener;
@@ -36,7 +37,9 @@ public class ShortcutTrampoline extends Activity {
     private NvApp app;
     private ArrayList<Intent> intentStack = new ArrayList<>();
 
-    private int wakeHostTries = 10;
+    // Moonbeam: same limits as tapping the PC (see PcView)
+    private int wakeAttempts;
+    private long wakeStartMs, lastWakeMs;
     private ComputerDetails computer;
     private SpinnerDialog blockingLoadSpinner;
 
@@ -92,14 +95,24 @@ public class ShortcutTrampoline extends Activity {
                             }
 
                             // Try to wake the target PC if it's offline (up to some retry limit)
-                            if (details.state == ComputerDetails.State.OFFLINE && details.macAddress != null && --wakeHostTries >= 0) {
+                            // Moonbeam: 4 packets 10 s apart, then keep polling until the time limit
+                            long now = SystemClock.elapsedRealtime();
+                            if (details.state == ComputerDetails.State.OFFLINE && details.macAddress != null &&
+                                    (wakeAttempts == 0 || now - wakeStartMs < PcView.WAKE_TIMEOUT_MS)) {
                                 try {
-                                    // Make a best effort attempt to wake the target PC
-                                    WakeOnLanSender.sendWolPacket(computer,
-                                            WakeRelayHelper.getRelay(ShortcutTrampoline.this, computer.uuid));
+                                    if (wakeAttempts == 0) {
+                                        wakeStartMs = now;
+                                    }
+                                    if (wakeAttempts == 0 || (wakeAttempts < PcView.WAKE_MAX_ATTEMPTS &&
+                                            now - lastWakeMs >= PcView.WAKE_RESEND_MS)) {
+                                        wakeAttempts++;
+                                        lastWakeMs = now;
+                                        // Make a best effort attempt to wake the target PC
+                                        WakeOnLanSender.sendWolPacket(computer,
+                                                WakeRelayHelper.getRelay(ShortcutTrampoline.this, computer.uuid));
+                                    }
 
-                                    // If we sent at least one WoL packet, reset the computer state
-                                    // to force ComputerManager to poll it again.
+                                    // Reset the computer state to force ComputerManager to poll it again.
                                     managerBinder.invalidateStateForComputer(computer.uuid);
                                     return;
                                 } catch (IOException e) {
@@ -191,9 +204,13 @@ public class ShortcutTrampoline extends Activity {
                                         }
                                         else if (details.state == ComputerDetails.State.OFFLINE) {
                                             // Computer offline - display an error dialog
+                                            // Moonbeam: if we tried to wake it, say what to check
                                             Dialog.displayDialog(ShortcutTrampoline.this,
-                                                    getResources().getString(R.string.conn_error_title),
-                                                    getResources().getString(R.string.error_pc_offline),
+                                                    wakeAttempts > 0 ?
+                                                            getString(R.string.moonbeam_wake_timeout_title, details.name) :
+                                                            getResources().getString(R.string.conn_error_title),
+                                                    getResources().getString(wakeAttempts > 0 ?
+                                                            R.string.moonbeam_wake_timeout : R.string.error_pc_offline),
                                                     true);
                                         } else if (details.pairState != PairingManager.PairState.PAIRED) {
                                             // Computer not paired - display an error dialog

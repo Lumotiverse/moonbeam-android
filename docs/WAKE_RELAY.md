@@ -186,8 +186,8 @@ example, with the relay given the tag `tag:wakerelay` (admin console → **⋯**
    (If your relay listens on another port, use `100.x.y.z:port`.)
 
 Now, when the PC shows as offline, **tap it**. Moonbeam sends a wake packet straight away and
-then one every 10 seconds, showing how many it has sent and how long it's been. As soon as the
-PC answers, it connects. It gives up after 90 seconds. Home-screen shortcuts to the PC wake it
+then one every 10 seconds, 4 in all, showing how many it has sent and how long it's been. As soon as the
+PC answers, it connects. If there's no answer after 60 seconds, it stops and suggests checking Sunshine. Home-screen shortcuts to the PC wake it
 the same way.
 
 Expect 20–40 seconds from tap to connected: the PC has to wake, then Tailscale on the PC has to

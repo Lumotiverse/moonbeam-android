@@ -133,11 +133,15 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private final static int WAKE_RELAY_ID = 12;
 
     // Moonbeam: tap-to-wake. Tapping a PC that isn't online sends a wake packet straight away
-    // (also to its wake relay, if set), then one every 10 seconds until it answers, then
-    // connects. The dialog shows the packets sent and the time taken.
+    // (also to its wake relay, if set), then one every 10 seconds, 4 in all, and connects as
+    // soon as it answers. The dialog shows the packets sent and the time taken.
     // 10 seconds leaves time for a PC that's mid-wake to finish before the next packet.
-    private final static int WAKE_TIMEOUT_MS = 90000;
-    private final static int WAKE_RESEND_MS = 10000;
+    // The last one goes out at 30 s; a PC can take 40 s to come back, so keep listening until
+    // 60 s before giving up. ShortcutTrampoline uses the same limits.
+    final static int WAKE_MAX_ATTEMPTS = 4;
+    final static int WAKE_RESEND_MS = 10000;
+    final static int WAKE_TIMEOUT_MS = 60000;
+    private int wakeAttempts;   // UI thread only
     private volatile String wakingUuid;
     private ProgressDialog wakeDialog;
     private ComputerDetails wakeComputer;   // UI thread only
@@ -151,7 +155,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 return;
             }
             sendWakeInBackground(wakeComputer);
-            wakeHandler.postDelayed(this, WAKE_RESEND_MS);
+            if (++wakeAttempts < WAKE_MAX_ATTEMPTS) {
+                wakeHandler.postDelayed(this, WAKE_RESEND_MS);
+            }
         }
     };
     private final Runnable wakeTickRunnable = new Runnable() {
@@ -172,7 +178,11 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             }
             String name = wakeDialogName;
             endWake();
-            Toast.makeText(PcView.this, getString(R.string.moonbeam_wake_timeout, name), Toast.LENGTH_LONG).show();
+            new AlertDialog.Builder(PcView.this)
+                    .setTitle(getString(R.string.moonbeam_wake_timeout_title, name))
+                    .setMessage(R.string.moonbeam_wake_timeout)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
         }
     };
     private String wakeDialogName;
@@ -607,11 +617,12 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         wakeDialogName = computer.name;
         wakeComputer = computer;
         wakePacketsSent.set(0);
+        wakeAttempts = 0;
         wakeStartMs = SystemClock.elapsedRealtime();
 
         wakeDialog = new ProgressDialog(this);
         wakeDialog.setTitle(getString(R.string.wol_waking_pc));
-        wakeDialog.setMessage(getString(R.string.moonbeam_wake_sent, computer.name, 0, 0));
+        wakeDialog.setMessage(getString(R.string.moonbeam_wake_sent, computer.name, 0, 0, WAKE_MAX_ATTEMPTS));
         wakeDialog.setProgressStyle(ProgressDialog.STYLE_SPINNER);
         wakeDialog.setCancelable(true);
         wakeDialog.setCanceledOnTouchOutside(false);
@@ -624,7 +635,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         wakeHandler.postDelayed(wakeTickRunnable, 1000);
 
         // The background poll has already found it not online, so don't try to connect
-        // again first: start the wake packets now (one straight away, then every 10 s).
+        // again first: start the wake packets now (one straight away, then every 10 s, 4 in all).
         // A packet to a PC that turns out to be awake does nothing. Normal polling keeps
         // running and handleWakeProgress() connects as soon as the PC answers.
         startComputerUpdates();
@@ -678,7 +689,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         }
         int seconds = (int) ((SystemClock.elapsedRealtime() - wakeStartMs) / 1000);
         wakeDialog.setMessage(getString(R.string.moonbeam_wake_sent,
-                wakeDialogName, wakePacketsSent.get(), seconds));
+                wakeDialogName, wakePacketsSent.get(), seconds, WAKE_MAX_ATTEMPTS));
     }
 
     // Moonbeam: stops tap-to-wake. Runs on the UI thread.

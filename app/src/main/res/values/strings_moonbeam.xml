@@ -73,6 +73,7 @@
     <string name="moonbeam_wake_relay_clear">Turn off</string>
     <string name="moonbeam_wake_relay_saved">Wake relay saved</string>
     <string name="moonbeam_wake_relay_cleared">Wake relay turned off</string>
-    <string name="moonbeam_wake_sent">Waking %1$s…\nWake packets sent: %2$d · %3$d s</string>
-    <string name="moonbeam_wake_timeout">%1$s didn\'t wake up. Check that it\'s asleep, not shut down.</string>
+    <string name="moonbeam_wake_sent">Waking %1$s…\nWake packets sent: %2$d of %4$d · %3$d s</string>
+    <string name="moonbeam_wake_timeout_title">%1$s isn\'t answering</string>
+    <string name="moonbeam_wake_timeout">Moonbeam has stopped trying to wake it.\n\nCheck that Sunshine is running on the PC, and that the PC is asleep or on, not shut down.</string>
 </resources>

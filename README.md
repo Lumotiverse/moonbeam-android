@@ -28,8 +28,8 @@ Every important action is one or two taps.
 * **FPS counter**: optional, fixed at the bottom left, turned on in the in-stream Settings menu.
 * **Battery**: a small icon in the top-right corner showing the phone's battery level, red below 20%, with a lightning bolt while charging.
 * **Tap to wake, and a wake relay**: tapping a PC that shows as offline sends a wake packet straight away, then one
-  every 10 seconds (the dialog counts the packets and seconds), and connects as soon as the PC is up. It gives up after
-  90 seconds. To wake it from outside your home network, long-press the PC, choose **Wake relay…** and enter the
+  every 10 seconds, 4 in all (the dialog counts the packets and seconds), and connects as soon as the PC is up. If there's
+  no answer after 60 seconds it stops and suggests checking Sunshine on the PC. To wake it from outside your home network, long-press the PC, choose **Wake relay…** and enter the
   address of an always-on device at home that passes wake packets on, such as a Raspberry Pi or a Windows PC on
   Tailscale. See **[docs/WAKE_RELAY.md](docs/WAKE_RELAY.md)** for setting one up.
 * **Full PC keyboard** from Artemis, or Moonlight's own soft keyboard. A three-finger tap opens whichever one you choose.
