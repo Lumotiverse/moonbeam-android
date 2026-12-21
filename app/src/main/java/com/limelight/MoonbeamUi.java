@@ -54,6 +54,7 @@ final class MoonbeamUi {
     private static final String PREF_MONITOR_COUNT = "moonbeam_monitor_count";
     private static final String PREF_MAIN_MONITOR = "moonbeam_main_monitor";
     private static final String PREF_MONITOR_ORDER = "moonbeam_monitor_order";
+    private static final String PREF_MONITOR_BUTTON = "moonbeam_monitor_button";
     private static final String PREF_KEYBOARD_FULL = "moonbeam_keyboard_full";
     private static final String PREF_TRACKPAD_ORIGINAL = "moonbeam_trackpad_original";
     private static final String PREF_MULTI_TOUCH = "moonbeam_multi_touch";
@@ -91,6 +92,8 @@ final class MoonbeamUi {
     private static final int SWIPE_THRESHOLD_DP = 24;
     private static final int FLICK_MIN_DISTANCE_DP = 10;
     private static final int FLICK_VELOCITY_DP_PER_S = 300;
+    // Holding the monitor button this long brings the mouse cursor to the shown monitor
+    private static final int HOLD_TO_CENTER_CURSOR_MS = 3000;
     private static final long FOCUS_RETRY_MS = 10;
     private static final int FOCUS_MAX_TRIES = 200; // 2 seconds
     private static final int DESCRIPTION_COLOR = 0xFF9E9E9E;
@@ -102,6 +105,7 @@ final class MoonbeamUi {
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private View buttons;
+    private View monitorButton;
     private android.widget.TextView fpsView;
     private MoonbeamBatteryView batteryView;
     private BroadcastReceiver batteryReceiver;
@@ -125,6 +129,8 @@ final class MoonbeamUi {
     // Monitor button swipe state
     private float swipeStartRawX, swipeStartRawY;
     private VelocityTracker swipeVelocity;
+    private boolean centerCursorFired;
+    private final Runnable centerCursorRunnable = this::centerCursor;
 
     MoonbeamUi(Game game) {
         this.game = game;
@@ -191,6 +197,10 @@ final class MoonbeamUi {
         return sb.toString();
     }
 
+    boolean isMonitorButtonShown() {
+        return prefs.getBoolean(PREF_MONITOR_BUTTON, true);
+    }
+
     boolean isFullKeyboard() {
         return prefs.getBoolean(PREF_KEYBOARD_FULL, true);
     }
@@ -219,7 +229,7 @@ final class MoonbeamUi {
     void initButtons() {
         buttons = game.findViewById(R.id.moonbeamButtons);
         View menuButton = game.findViewById(R.id.floatingMenuButton);
-        View monitorButton = game.findViewById(R.id.monitorSwitchButton);
+        monitorButton = game.findViewById(R.id.monitorSwitchButton);
         View keyboardButton = game.findViewById(R.id.keyboardToggleButton);
         if (buttons == null || menuButton == null || monitorButton == null || keyboardButton == null) {
             return;
@@ -227,6 +237,8 @@ final class MoonbeamUi {
 
         menuButton.setOnTouchListener(this::onMenuButtonTouch);
         monitorButton.setOnTouchListener(this::onMonitorButtonTouch);
+        // Hidden in Settings > Monitors: GONE, so the keyboard button moves up into its place
+        monitorButton.setVisibility(isMonitorButtonShown() ? View.VISIBLE : View.GONE);
         keyboardButton.setOnClickListener(v -> toggleChosenKeyboard());
 
         // FPS counter: bottom of the screen, lined up with the buttons' left edge.
@@ -284,6 +296,7 @@ final class MoonbeamUi {
 
     /** Called from Game.onDestroy(). */
     void release() {
+        handler.removeCallbacks(centerCursorRunnable);
         if (batteryReceiver != null) {
             try {
                 game.unregisterReceiver(batteryReceiver);
@@ -343,6 +356,33 @@ final class MoonbeamUi {
                 saveButtonPosition();
             }
         }
+    }
+
+    /** Shows or hides the monitor button, keeping the menu button where it is. */
+    private void setMonitorButtonShown(boolean shown) {
+        putBoolean(PREF_MONITOR_BUTTON, shown);
+        if (buttons == null || monitorButton == null) {
+            return;
+        }
+        int visibility = shown ? View.VISIBLE : View.GONE;
+        if (monitorButton.getVisibility() == visibility) {
+            return;
+        }
+        // The spot is saved as a fraction of the free space, which depends on the column's
+        // height, so save it again once the column has its new height
+        buttons.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (b - t == ob - ot) {
+                    return;
+                }
+                v.removeOnLayoutChangeListener(this);
+                // The taller column may no longer fit where the shorter one was
+                v.setY(Math.min(v.getY(), maxButtonsY()));
+                saveButtonPosition();
+            }
+        });
+        monitorButton.setVisibility(visibility);
     }
 
     /** Called about once a second with the rendered frame rate while the counter is on. */
@@ -446,6 +486,10 @@ final class MoonbeamUi {
                 R.string.moonbeam_buttons_unlocked : R.string.moonbeam_buttons_locked));
     }
 
+    /**
+     * Swipe or flick sideways: next or previous monitor. Hold still for 3 seconds: bring the
+     * mouse cursor to the middle of the monitor being shown.
+     */
     private boolean onMonitorButtonTouch(View view, MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -456,14 +500,23 @@ final class MoonbeamUi {
                 }
                 swipeVelocity = VelocityTracker.obtain();
                 trackSwipe(event);
+                centerCursorFired = false;
+                handler.removeCallbacks(centerCursorRunnable);
+                handler.postDelayed(centerCursorRunnable, HOLD_TO_CENTER_CURSOR_MS);
                 view.setPressed(true);
                 return true;
 
             case MotionEvent.ACTION_MOVE:
                 trackSwipe(event);
+                if (Math.abs(event.getRawX() - swipeStartRawX) > dp(DRAG_THRESHOLD_DP) ||
+                        Math.abs(event.getRawY() - swipeStartRawY) > dp(DRAG_THRESHOLD_DP)) {
+                    // Moving the finger isn't a hold
+                    handler.removeCallbacks(centerCursorRunnable);
+                }
                 return true;
 
             case MotionEvent.ACTION_UP: {
+                handler.removeCallbacks(centerCursorRunnable);
                 view.setPressed(false);
                 trackSwipe(event);
                 // A tap does nothing: only a sideways swipe past the threshold, or a quick
@@ -481,13 +534,14 @@ final class MoonbeamUi {
                 boolean swiped = Math.abs(dx) >= dp(SWIPE_THRESHOLD_DP);
                 boolean flicked = Math.abs(dx) >= dp(FLICK_MIN_DISTANCE_DP) &&
                         Math.abs(vx) >= dp(FLICK_VELOCITY_DP_PER_S) && Math.signum(vx) == Math.signum(dx);
-                if (sideways && (swiped || flicked)) {
+                if (!centerCursorFired && sideways && (swiped || flicked)) {
                     switchMonitor(dx > 0 ? 1 : -1);
                 }
                 return true;
             }
 
             case MotionEvent.ACTION_CANCEL:
+                handler.removeCallbacks(centerCursorRunnable);
                 view.setPressed(false);
                 if (swipeVelocity != null) {
                     swipeVelocity.recycle();
@@ -498,6 +552,16 @@ final class MoonbeamUi {
             default:
                 return false;
         }
+    }
+
+    private void centerCursor() {
+        centerCursorFired = true;
+        if (!game.centerMoonbeamCursor()) {
+            return;
+        }
+        monitorButton.setPressed(false);
+        monitorButton.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        showToast(game.getString(R.string.moonbeam_cursor_centered));
     }
 
     private void trackSwipe(MotionEvent event) {
@@ -927,6 +991,13 @@ final class MoonbeamUi {
                 new Row(0, game.getString(R.string.moonbeam_monitors_order),
                         orderText(getMonitorOrder(), getMonitorCount()),
                         () -> pickMonitorOrder(new int[getMonitorCount()], 0)),
+                new Row(0, game.getString(R.string.moonbeam_monitors_button),
+                        game.getString(isMonitorButtonShown() ?
+                                R.string.moonbeam_value_shown : R.string.moonbeam_value_hidden),
+                        () -> {
+                            setMonitorButtonShown(!isMonitorButtonShown());
+                            showMonitors();
+                        }),
         }, this::showSettings);
     }
 
@@ -1120,6 +1191,7 @@ final class MoonbeamUi {
             fpsView.setVisibility(View.GONE);
         }
         if (inPip) {
+            handler.removeCallbacks(centerCursorRunnable);
             dismissDialog();
             if (fullKeyboard != null && fullKeyboard.isKeyboardVisible()) {
                 fullKeyboard.hide();

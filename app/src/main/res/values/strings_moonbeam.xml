@@ -41,6 +41,10 @@
     <string name="moonbeam_monitors_count">Monitor count:</string>
     <string name="moonbeam_monitors_main">Main display:</string>
     <string name="moonbeam_monitors_order">Swipe order:</string>
+    <string name="moonbeam_monitors_button">Monitor button:</string>
+    <string name="moonbeam_value_shown">Shown</string>
+    <string name="moonbeam_value_hidden">Hidden</string>
+    <string name="moonbeam_cursor_centered">Cursor centred</string>
     <string name="moonbeam_pick_main_monitor">Main display</string>
     <string name="moonbeam_order_first">Swipe order</string>
     <string name="moonbeam_order_next">Swipe order: %1$s → ?</string>
@@ -58,7 +62,7 @@
 
     <string name="moonbeam_cd_menu_button">Moonbeam menu</string>
     <string name="moonbeam_cd_keyboard_button">Show or hide keyboard</string>
-    <string name="moonbeam_cd_monitor_button">Switch monitor: swipe right for next, left for previous</string>
+    <string name="moonbeam_cd_monitor_button">Switch monitor: swipe right for next, left for previous. Hold for 3 seconds to centre the mouse cursor</string>
 
     <!-- Wake relay and tap-to-wake -->
     <string name="moonbeam_menu_wake_relay">Wake relay…</string>

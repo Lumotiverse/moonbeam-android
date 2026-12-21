@@ -2479,6 +2479,19 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     /**
+     * Moonbeam: puts the PC's mouse cursor in the middle of the monitor being streamed.
+     * Sunshine maps absolute positions onto that monitor, wherever the cursor was before.
+     */
+    boolean centerMoonbeamCursor() {
+        if (conn == null || !connected || streamView.getWidth() <= 0 || streamView.getHeight() <= 0) {
+            return false;
+        }
+        conn.sendMousePosition((short) (streamView.getWidth() / 2), (short) (streamView.getHeight() / 2),
+                (short) streamView.getWidth(), (short) streamView.getHeight());
+        return true;
+    }
+
+    /**
      * Presses the keys in order, then releases them in reverse, as Artemis's sendKeys() does.
      * Each key after a modifier is sent with that modifier applied.
      */
