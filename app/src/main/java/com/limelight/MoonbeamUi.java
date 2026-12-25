@@ -59,6 +59,7 @@ final class MoonbeamUi {
     private static final String PREF_TRACKPAD_ORIGINAL = "moonbeam_trackpad_original";
     private static final String PREF_MULTI_TOUCH = "moonbeam_multi_touch";
     private static final String PREF_FPS_COUNTER = "moonbeam_fps_counter";
+    private static final String PREF_FLIP_WITH_PHONE = "moonbeam_flip_with_phone";
     // Renamed when the default spot moved, so older saved spots reset once
     private static final String PREF_BUTTONS_X = "moonbeam_buttons_pos_x";
     private static final String PREF_BUTTONS_Y = "moonbeam_buttons_pos_y";
@@ -222,6 +223,14 @@ final class MoonbeamUi {
 
     boolean isFpsCounterEnabled() {
         return prefs.getBoolean(PREF_FPS_COUNTER, false);
+    }
+
+    /**
+     * Whether the stream turns 180 degrees with the phone even when its auto-rotate is off.
+     * Static because Game sets its orientation before it creates this class.
+     */
+    static boolean isFlipWithPhone(android.content.Context context) {
+        return PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_FLIP_WITH_PHONE, true);
     }
 
     private void putBoolean(String key, boolean value) {
@@ -991,6 +1000,13 @@ final class MoonbeamUi {
                             if (!enabled && fpsView != null) {
                                 fpsView.setVisibility(View.GONE);
                             }
+                            showSettings();
+                        }),
+                new Row(0, game.getString(R.string.moonbeam_label_flip),
+                        game.getString(isFlipWithPhone(game) ? R.string.moonbeam_value_on : R.string.moonbeam_value_off),
+                        () -> {
+                            putBoolean(PREF_FLIP_WITH_PHONE, !isFlipWithPhone(game));
+                            game.setPreferredOrientationForCurrentDisplay();
                             showSettings();
                         }),
         }, this::showMenu);

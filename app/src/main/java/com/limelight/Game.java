@@ -563,8 +563,15 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         streamView.getHolder().addCallback(this);
     }
 
-    private void setPreferredOrientationForCurrentDisplay() {
+    // Moonbeam: also called from MoonbeamUi when the flip setting changes
+    void setPreferredOrientationForCurrentDisplay() {
         Display display = UiHelper.getDisplay(this);
+
+        // Moonbeam: SENSOR_LANDSCAPE flips between the two landscape directions even when the
+        // phone's auto-rotate is off. USER_LANDSCAPE (Moonlight's choice) obeys auto-rotate.
+        int landscape = MoonbeamUi.isFlipWithPhone(this) ?
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE :
+                ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
 
         // For semi-square displays, we use more complex logic to determine which orientation to use (if any)
         if (PreferenceConfiguration.isSquarishScreen(display)) {
@@ -586,7 +593,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
 
             if (desiredOrientation == Configuration.ORIENTATION_LANDSCAPE) {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
+                setRequestedOrientation(landscape);
             }
             else if (desiredOrientation == Configuration.ORIENTATION_PORTRAIT) {
                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
@@ -598,7 +605,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         else {
             // For regular displays, we always request landscape
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
+            setRequestedOrientation(landscape);
         }
     }
 
