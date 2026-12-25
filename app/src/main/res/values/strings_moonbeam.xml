@@ -17,7 +17,7 @@
     <string name="moonbeam_label_trackpad">Trackpad:</string>
     <string name="moonbeam_label_touch">Touch:</string>
     <string name="moonbeam_label_fps">FPS counter:</string>
-    <string name="moonbeam_label_flip">Flip stream with phone:</string>
+    <string name="moonbeam_label_auto_rotate">Auto rotate stream:</string>
     <string name="moonbeam_value_setup">Setup</string>
     <string name="moonbeam_value_on">On</string>
     <string name="moonbeam_value_off">Off</string>

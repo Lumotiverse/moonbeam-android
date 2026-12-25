@@ -69,6 +69,7 @@ import android.view.InputDevice;
 import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.OrientationEventListener;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.View;
@@ -102,6 +103,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     // Moonbeam: floating buttons, menu and keyboard live in MoonbeamUi
     private MoonbeamUi moonbeam;
+
+    // Moonbeam: watches for the phone first being held sideways; null once it has been
+    private OrientationEventListener firstTurnListener;
     private boolean moonbeamNavShown = false;
     private boolean quitOnStop = false;
     private ComputerDetails.AddressTuple quitAddress;
@@ -240,6 +244,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
         tombstonePrefs = Game.this.getSharedPreferences("DecoderTombstone", 0);
+
+        // Moonbeam: start on the default side until the phone is turned
+        waitForFirstTurn();
 
         // Enter landscape unless we're on a square screen
         setPreferredOrientationForCurrentDisplay();
@@ -563,15 +570,57 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         streamView.getHolder().addCallback(this);
     }
 
-    // Moonbeam: also called from MoonbeamUi when the flip setting changes
+    // Moonbeam: phones (screens that are naturally upright) start the stream the right way up for
+    // turning the top of the phone to the right, where Android would pick the left.
+    private int getMoonbeamLandscape(Display display) {
+        boolean autoRotate = MoonbeamUi.isAutoRotateStream(this);
+
+        if (!isUprightScreen(display)) {
+            // On tablets and TVs, reverse landscape would be upside down
+            return autoRotate ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE :
+                    ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
+        }
+
+        // SENSOR_LANDSCAPE turns with the phone even when Android's auto-rotate is off. While the
+        // phone is still upright it keeps the current side, so it's only used after the first turn.
+        return autoRotate && firstTurnListener == null ?
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE :
+                ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;
+    }
+
+    private static boolean isUprightScreen(Display display) {
+        // The physical size doesn't change with rotation
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                display.getMode().getPhysicalWidth() < display.getMode().getPhysicalHeight();
+    }
+
+    private void waitForFirstTurn() {
+        firstTurnListener = new OrientationEventListener(this) {
+            @Override
+            public void onOrientationChanged(int degrees) {
+                // 90 = top of the phone to the right, 270 = to the left, -1 = lying flat
+                boolean sideways = (degrees >= 60 && degrees <= 120) || (degrees >= 240 && degrees <= 300);
+                if (sideways && firstTurnListener != null) {
+                    stopWaitingForFirstTurn();
+                    setPreferredOrientationForCurrentDisplay();
+                }
+            }
+        };
+        firstTurnListener.enable();
+    }
+
+    private void stopWaitingForFirstTurn() {
+        if (firstTurnListener != null) {
+            firstTurnListener.disable();
+            firstTurnListener = null;
+        }
+    }
+
+    // Moonbeam: also called from MoonbeamUi when the auto rotate setting changes
     void setPreferredOrientationForCurrentDisplay() {
         Display display = UiHelper.getDisplay(this);
 
-        // Moonbeam: SENSOR_LANDSCAPE flips between the two landscape directions even when the
-        // phone's auto-rotate is off. USER_LANDSCAPE (Moonlight's choice) obeys auto-rotate.
-        int landscape = MoonbeamUi.isFlipWithPhone(this) ?
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE :
-                ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
+        int landscape = getMoonbeamLandscape(display);
 
         // For semi-square displays, we use more complex logic to determine which orientation to use (if any)
         if (PreferenceConfiguration.isSquarishScreen(display)) {
@@ -1102,6 +1151,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     protected void onDestroy() {
         super.onDestroy();
+
+        stopWaitingForFirstTurn();
 
         if (moonbeam != null) {
             moonbeam.release();

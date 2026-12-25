@@ -22,13 +22,13 @@ Every important action is one or two taps.
 * **Keyboard button**: below the monitor button, shows or hides the keyboard picked in Settings.
   Hold it for 1.5 seconds to show or hide the on-screen gamepad.
 * **Options menu**: Mouse | Touch buttons, Settings (Monitors: count, main display, swipe order and hiding the monitor button; keyboard, trackpad,
-  touch, FPS counter, flip stream with phone), Open Task Manager, Minimize and Disconnect. Back in a submenu goes up a level.
+  touch, FPS counter, auto rotate stream), Open Task Manager, Minimize and Disconnect. Back in a submenu goes up a level.
 * **Mouse modes, switchable mid-stream**: a natural laptop-style trackpad from Artemis (tap to click, double-tap to drag,
   two-finger tap or hold to right-click), Moonlight's original trackpad, or touchscreen mode (absolute touch, or real
   multi-touch). A four-finger tap middle-clicks in every mode except multi-touch.
 * **FPS counter**: optional, fixed at the bottom left, turned on in the in-stream Settings menu.
-* **Flips with your phone**: turn the phone round and the stream turns 180° to match, even with Android's auto-rotate off.
-  Turn off "Flip stream with phone" in the in-stream Settings menu to follow Android's auto-rotate setting instead.
+* **Auto rotate stream**: the stream starts ready for you to turn the top of your phone to the right. Turn it the other way and
+  the stream turns 180° to match, even with Android's auto-rotate off. Turn this off in the in-stream Settings menu to keep it on the default side.
 * **Battery**: a small icon in the top-right corner showing the phone's battery level, red below 20%, with a lightning bolt while charging.
 * **Tap to wake, and a wake relay**: tapping a PC that shows as offline sends a wake packet straight away, then one
   every 10 seconds, 4 in all (the dialog counts the packets and seconds), and connects as soon as the PC is up. If there's

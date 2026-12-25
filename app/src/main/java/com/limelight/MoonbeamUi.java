@@ -59,7 +59,7 @@ final class MoonbeamUi {
     private static final String PREF_TRACKPAD_ORIGINAL = "moonbeam_trackpad_original";
     private static final String PREF_MULTI_TOUCH = "moonbeam_multi_touch";
     private static final String PREF_FPS_COUNTER = "moonbeam_fps_counter";
-    private static final String PREF_FLIP_WITH_PHONE = "moonbeam_flip_with_phone";
+    private static final String PREF_AUTO_ROTATE = "moonbeam_flip_with_phone"; // Its name in 0.1.16
     // Renamed when the default spot moved, so older saved spots reset once
     private static final String PREF_BUTTONS_X = "moonbeam_buttons_pos_x";
     private static final String PREF_BUTTONS_Y = "moonbeam_buttons_pos_y";
@@ -226,11 +226,12 @@ final class MoonbeamUi {
     }
 
     /**
-     * Whether the stream turns 180 degrees with the phone even when its auto-rotate is off.
+     * Whether the stream turns 180 degrees with the phone, even when Android's auto-rotate is off.
+     * When this is off, phones stay on the default side (top of the phone to the right).
      * Static because Game sets its orientation before it creates this class.
      */
-    static boolean isFlipWithPhone(android.content.Context context) {
-        return PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_FLIP_WITH_PHONE, true);
+    static boolean isAutoRotateStream(android.content.Context context) {
+        return PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_AUTO_ROTATE, true);
     }
 
     private void putBoolean(String key, boolean value) {
@@ -1002,10 +1003,10 @@ final class MoonbeamUi {
                             }
                             showSettings();
                         }),
-                new Row(0, game.getString(R.string.moonbeam_label_flip),
-                        game.getString(isFlipWithPhone(game) ? R.string.moonbeam_value_on : R.string.moonbeam_value_off),
+                new Row(0, game.getString(R.string.moonbeam_label_auto_rotate),
+                        game.getString(isAutoRotateStream(game) ? R.string.moonbeam_value_on : R.string.moonbeam_value_off),
                         () -> {
-                            putBoolean(PREF_FLIP_WITH_PHONE, !isFlipWithPhone(game));
+                            putBoolean(PREF_AUTO_ROTATE, !isAutoRotateStream(game));
                             game.setPreferredOrientationForCurrentDisplay();
                             showSettings();
                         }),
